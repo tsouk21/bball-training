@@ -56,6 +56,7 @@ main{display:grid;gap:16px}
 
 .pad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .pad button{min-height:42px;font-size:1.75rem;line-height:1;font-weight:600;padding:0;font-variant-numeric:tabular-nums}
+.entry .row{flex-wrap:nowrap}
 .total{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:1.5rem}
 .total b{font-size:2.333rem;line-height:1}
 .small{font-size:1.1667rem;line-height:1.1}
@@ -204,7 +205,7 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
         <g id="spots"></g>
       </svg>
       <section class="card entry">
-        <div class="row"><div><h2 id="spotName"></h2><p class="soft small">Shots made out of 10</p></div>
+        <div class="row"><div><h2 id="spotName"></h2><p class="soft small" id="hint"></p></div>
           <p class="total"><b id="total"></b> <span id="totalPct"></span></p></div>
         <div class="pad" id="pad"></div>
         <button class="primary save" id="save"></button>
@@ -562,7 +563,12 @@ let page = 'home', statsType = null, openDays = null, adding = false;
 let drafts = {};                       // unfinished round per player and shot type, kept in the browser only
 
 const draftKey = () => type === '2p' ? current : current + ':' + type;
-const draft = () => drafts[draftKey()] || (drafts[draftKey()] = blank());
+/* Free throws: 10 shots, and after a perfect 10 you keep shooting until you miss.
+   The draft holds what was entered: [7], or [10, 4] for 14 in a row and then a miss. */
+const ftSets = () => { const k = current + ':ft'; return drafts[k] = (drafts[k] || []).filter(n => n !== null); };
+const ftOpen = sets => !sets.length || sets[sets.length - 1] === SHOTS;      // can another entry follow?
+const ftShots = sets => sets.length > 1 && !ftOpen(sets) ? sum(sets) + 1 : sets.length ? Math.max(SHOTS, sum(sets)) : 0;
+const draft = () => type === 'ft' ? [ftSets().length ? sum(ftSets()) : null] : drafts[draftKey()] || (drafts[draftKey()] = blank());
 const keepDrafts = () => { try { localStorage.setItem('bball-drafts', JSON.stringify(drafts)); } catch (e) {} };
 const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
 
@@ -612,6 +618,13 @@ for (let n = 0; n <= SHOTS + 1; n++) {       // 0 to 10, then a key that empties
   const empty = n > SHOTS, b = el('button', empty ? '–' : n);
   if (empty) b.setAttribute('aria-label', 'Clear this spot');
   b.onclick = () => {
+    if (type === 'ft') {
+      const sets = ftSets();
+      if (empty || !ftOpen(sets)) sets.pop();      // take back the last entry, or correct it
+      if (!empty) sets.push(n);
+      keepDrafts(); render();
+      return;
+    }
     const d = draft();
     d[spot] = empty ? null : n;
     // move on to the next empty spot, if there is one
@@ -663,7 +676,8 @@ function render(){
 }
 
 const roundsOf = id => db.sessions.filter(s => s.player === id && s.game === 'shooting').sort((a, b) => b.at - a.at);
-const shotsIn = rounds => rounds.reduce((t, r) => t + r.made.length * SHOTS, 0);
+const shotsOf = r => r.shots || r.made.length * SHOTS;      // only free throw rounds store their own number of shots
+const shotsIn = rounds => rounds.reduce((t, r) => t + shotsOf(r), 0);
 const madeIn = rounds => rounds.reduce((t, r) => t + sum(r.made), 0);
 const ofType = (rounds, t) => rounds.filter(r => typeOf(r) === t);
 const summary = rounds => Object.keys(TYPES).map(t => [t, ofType(rounds, t)]).filter(x => x[1].length)
@@ -674,14 +688,16 @@ const dayOf = r => new Date(r.at).toDateString();
    check() gets one player's rounds, oldest first, and returns one {at, note} for each time the badge was earned. */
 const perfectSpots = (rounds, t) => rounds.filter(r => typeOf(r) === t).flatMap(r =>
   r.made.flatMap((n, i) => n === SHOTS ? [{at:r.at, note:TYPES[t].spots[i].name}] : []));
+const freeThrows = (rounds, min) => ofType(rounds, 'ft').filter(r => sum(r.made) >= min).map(r => ({at:r.at, note:sum(r.made) + ' in a row'}));
 const goodRounds = (rounds, t, min) => rounds.filter(r => typeOf(r) === t && sum(r.made) >= min).map(r => ({at:r.at, note:TYPES[t].name + ' ' + sum(r.made) + '/50'}));
 const BADGES = [
   {id:'bullseye', name:'Bullseye', how:'Make 10/10 from a 2P spot', color:'#1f4fa8', check:r => perfectSpots(r, '2p')},
   {id:'deep', name:'Deep Range', how:'Make 10/10 from a 3P spot', color:'#5b2d8e', check:r => perfectSpots(r, '3p')},
-  {id:'ice', name:'Ice Cold', how:'Make 10/10 free throws', color:'#2b8fc4', check:r => perfectSpots(r, 'ft')},
+  {id:'ice', name:'Ice Cold', how:'Make 10 free throws in a row', color:'#2b8fc4', check:r => freeThrows(r, 10)},
+  {id:'ft15', name:'Deep Freeze', how:'Make 15 free throws in a row', color:'#1b5fa8', check:r => freeThrows(r, 15)},
+  {id:'ft20', name:'Absolute Zero', how:'Make 20 free throws in a row', color:'#0f2f66', check:r => freeThrows(r, 20)},
   {id:'hot', name:'Hot Hand', how:'Make 40 or more in a 2P round', color:'#5a1420', check:r => goodRounds(r, '2p', 40)},
   {id:'sniper', name:'Sniper', how:'Make 35 or more in a 3P round', color:'#1f6b41', check:r => goodRounds(r, '3p', 35)},
-  {id:'perfect', name:'Perfect Round', how:'Make 50/50 in a 2P or 3P round', color:'#8c1d6b', check:r => [...goodRounds(r, '2p', 50), ...goodRounds(r, '3p', 50)]},
   {id:'best', name:'New Best', how:'Beat your best 2P or 3P round', color:'#c4541b', check:rounds => ['2p', '3p'].flatMap(t => {
     let best = null; const out = [];
     for (const r of ofType(rounds, t)) {
@@ -690,52 +706,22 @@ const BADGES = [
       best = Math.max(best || 0, n);
     }
     return out;
-  })},
-  {id:'all', name:'All-Rounder', how:'Save 2P, 3P and FT rounds on the same day', color:'#17254d', check:rounds => {
-    const seen = {}, out = [];
-    for (const r of rounds) {
-      const d = seen[dayOf(r)] || (seen[dayOf(r)] = new Set()), before = d.size;
-      d.add(typeOf(r));
-      if (before === 2 && d.size === 3) out.push({at:r.at, note:'2P, 3P and FT'});
-    }
-    return out;
-  }},
-  {id:'hundred', name:'100 Club', how:'Every 100 shots made', color:'#12777c', check:rounds => {
-    let total = 0; const out = [];
-    for (const r of rounds) {
-      const next = total + sum(r.made);
-      for (let n = Math.floor(total / 100) + 1; n * 100 <= next; n++) out.push({at:r.at, note:n * 100 + ' shots made'});
-      total = next;
-    }
-    return out;
-  }},
-  {id:'streak', name:'On a Roll', how:'Train 3 days in a row', color:'#3c4650', check:rounds => {
-    let last = null, run = 0; const out = [];
-    for (const r of rounds) {
-      const d = new Date(r.at), day = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
-      if (day === last) continue;
-      run = last !== null && day === last + 1 ? run + 1 : 1; last = day;
-      if (run % 3 === 0) out.push({at:r.at, note:run + ' days in a row'});
-    }
-    return out;
-  }}
+  })}
 ];
 const earned = rounds => { const old = [...rounds].sort((a, b) => a.at - b.at); return BADGES.map(b => b.check(old)); };
 
-// 11x11 icons: w white, y yellow, o orange, r red, b blue
+// 11x11 icons: w white, y yellow, o orange, r red
 const ICONS = {
   bullseye:(d) => d < 1.3 ? 'r' : d < 2.6 ? 'w' : d < 4 ? 'r' : d < 5.6 ? 'w' : '',
   sniper:(d, x, y) => d < .5 ? 'r' : d > 3 && d < 4.3 ? 'w' : (x === 0 || y === 0) && d > 1.5 ? 'w' : '',
   deep:['..wwwwwww..','..wwwwwww..','.......ww..','.......ww..','...wwwww...','...wwwww...','.......ww..','.......ww..','..wwwwwww..','..wwwwwww..'],
   ice:['.....w.....','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','..w.www.w..','wwwwwwwwwww','..w.www.w..','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','.....w.....'],
   hot:['.....o.....','....oo.....','....ooo....','..o.oooo...','..oooyoo.o.','.ooooyyooo.','.oooyyyooo.','.ooyywyyoo.','.ooyywwyoo.','..oyywwyo..','...ooooo...'],
-  perfect:['...........','.....y.....','.y..yyy..y.','.yy.yyy.yy.','.yyyyyyyyy.','.yyyyyyyyy.','.yryybyyry.','.yyyyyyyyy.','...........','.yyyyyyyyy.'],
   best:['.....w.....','....www....','...wwwww...','..wwwwwww..','.wwwwwwwww.','....www....','....www....','....www....','...........','....www....','....www....'],
-  all:['.....y.....','.....y.....','....yyy....','yyyyyyyyyyy','.yyyyyyyyy.','..yyyyyyy..','..yyyyyyy..','.yyyy.yyyy.','.yy.....yy.','.y.......y.'],
-  hundred:['...........','...........','ww.www.www.','.w.w.w.w.w.','.w.w.w.w.w.','.w.w.w.w.w.','.w.w.w.w.w.','.w.w.w.w.w.','.w.www.www.'],
-  streak:['......yyy..','.....yyy...','....yyy....','...yyy.....','..yyyyyyy..','.....yyy...','....yyy....','...yyy.....','..yyy......','..yy.......','..y........']
+  ft15:['...........','.ww..wwwww.','www..ww....','.ww..ww....','.ww..wwww..','.ww.....ww.','.ww.....ww.','.ww..ww.ww.','.ww...www..'],
+  ft20:['...........','.www...www.','ww.ww.ww.ww','...ww.ww.ww','..ww..ww.ww','.ww...ww.ww','ww....ww.ww','ww....ww.ww','wwwww..www.']
 };
-const INK = {w:'#ffffff', y:'#ffd23f', o:'#ff8a1f', r:'#e5323b', b:'#4aa3ff'};
+const INK = {w:'#ffffff', y:'#ffd23f', o:'#ff8a1f', r:'#e5323b'};
 function drawMedal(b){
   const cv = document.createElement('canvas'); cv.width = cv.height = 23; cv.className = 'medal'; cv.setAttribute('aria-hidden', 'true');
   const g = cv.getContext('2d'), icon = ICONS[b.id];
@@ -789,20 +775,25 @@ $('wonOk').onclick = () => $('won').close();
 
 function renderShooting(player){
   const d = draft(), spots = TYPES[type].spots, left = d.filter(n => n === null).length;
+  const ft = type === 'ft', sets = ft ? ftSets() : [];
   [...$('types').children].forEach(b => { const on = b.dataset.t === type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   spotEls.forEach((g, i) => {
     const n = d[i];
     g.classList.toggle('sel', i === spot);
     g.setAttribute('aria-pressed', i === spot);
-    g.setAttribute('aria-label', `${spots[i].name}, ${n === null ? 'not entered' : n + ' of ' + SHOTS}`);
-    fillSpot(g, n === null ? '–' : n, (n || 0) / SHOTS);
+    g.setAttribute('aria-label', `${spots[i].name}, ${n === null ? 'not entered' : n + ' of ' + (ft ? ftShots(sets) : SHOTS)}`);
+    fillSpot(g, n === null ? '–' : n, Math.min(1, (n || 0) / (ft ? Math.max(SHOTS, ftShots(sets)) : SHOTS)));
   });
   $('spotName').textContent = spots[spot].name;
   [...$('pad').children].forEach((b, n) => {
-    b.classList.toggle('on', d[spot] === n);
-    if (n <= SHOTS) b.setAttribute('aria-pressed', d[spot] === n); else b.disabled = d[spot] === null;
+    const on = (ft ? (ftOpen(sets) ? null : sets[sets.length - 1]) : d[spot]) === n;
+    b.classList.toggle('on', on);
+    if (n <= SHOTS) b.setAttribute('aria-pressed', on);
+    else { b.disabled = d[spot] === null; b.setAttribute('aria-label', ft ? 'Take back the last entry' : 'Clear this spot'); }
   });
-  const shots = (d.length - left) * SHOTS;
+  $('hint').textContent = !ft || !sets.length || sum(sets) < SHOTS ? 'Shots made out of 10'
+    : ftOpen(sets) ? 'How many more in a row?' : sum(sets) + ' in a row, then a miss';
+  const shots = ft ? ftShots(sets) : (d.length - left) * SHOTS;
   $('total').textContent = sum(d) + '/' + shots;
   $('totalPct').textContent = shots ? pct(sum(d), shots) : '';
   $('save').disabled = left > 0;
@@ -832,9 +823,9 @@ function renderStats(player){
   const spotMade = (list, i) => list.reduce((t, r) => t + r.made[i], 0);
   const svg = svgBox(TYPES[statsType].view, courtArt(db.court) + spotMarkup(statsType));
   svg.removeAttribute('aria-hidden'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', spots.map((s, i) => `${s.name} ${pct(spotMade(shown, i), shown.length * SHOTS)}`).join(', '));
+  svg.setAttribute('aria-label', spots.map((s, i) => `${s.name} ${pct(spotMade(shown, i), shotsIn(shown) / spots.length)}`).join(', '));
   [...svg.querySelectorAll('.spot')].forEach((g, i) => {
-    const share = spotMade(shown, i) / (shown.length * SHOTS);
+    const share = spotMade(shown, i) / (shotsIn(shown) / spots.length);
     fillSpot(g, Math.round(share * 100) + '%', share);
   });
   $('statsCourt').replaceChildren(svg);
@@ -857,23 +848,24 @@ function renderStats(player){
 function roundTable(list, t){
   const table = el('table'), thead = el('thead'), body = el('tbody'), wrap = el('div', null, 'scroll'), n = TYPES[t].spots.length;
   const line = (cells, tag, cls) => { const tr = el('tr', null, cls); cells.forEach(c => tr.append(el(tag, c))); return tr; };
+  const score = l => n > 1 ? madeIn(l) : madeIn(l) + '/' + shotsIn(l);      // free throw rounds differ in length
   // a free throw round has one spot, so its column would only repeat the total
   const spotCells = f => n > 1 ? TYPES[t].spots.map((s, i) => f(i, s)) : [];
   thead.append(line(['Time', ...spotCells((i, s) => s.short), 'Total', '%', ''], 'th'));
   list.forEach(r => {
     const time = new Date(r.at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false});
-    const tr = line([time, ...spotCells(i => r.made[i]), sum(r.made), pct(sum(r.made), n * SHOTS)], 'td');
+    const tr = line([time, ...spotCells(i => r.made[i]), score([r]), pct(sum(r.made), shotsOf(r))], 'td');
     const td = el('td'), b = el('button', '×', 'link');
     b.setAttribute('aria-label', `Delete the ${TYPES[t].name} round from ${time}`);
     b.onclick = async () => {
-      if (!await ask(`Delete the ${TYPES[t].name} round from ${time} (${sum(r.made)}/${n * SHOTS})?`, 'Delete round')) return;
+      if (!await ask(`Delete the ${TYPES[t].name} round from ${time} (${sum(r.made)}/${shotsOf(r)})?`, 'Delete round')) return;
       await commit({...db, sessions: db.sessions.filter(s => s.id !== r.id)});
       render();
     };
     td.append(b); tr.append(td); body.append(tr);
   });
   if (list.length > 1) body.append(line(['All', ...spotCells(i => pct(list.reduce((a, r) => a + r.made[i], 0), list.length * SHOTS)),
-    madeIn(list), pct(madeIn(list), shotsIn(list)), ''], 'td', 'avg'));
+    score(list), pct(madeIn(list), shotsIn(list)), ''], 'td', 'avg'));
   table.append(thead, body); wrap.append(table);
   return wrap;
 }
@@ -955,6 +947,7 @@ $('save').onclick = async () => {
   $('save').disabled = true;           // no double saves while the ESP32 answers
   const player = current, key = draftKey();
   const round = {id:newId(), player, game:'shooting', type, at:Date.now(), made:[...draft()]};
+  if (type === 'ft') round.shots = ftShots(ftSets());
   const before = roundsOf(player);
   const saved = await commit({...db, sessions:[...db.sessions, round]});
   if (saved) {
