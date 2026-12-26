@@ -107,6 +107,11 @@ main{display:grid;gap:16px}
 .goalin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 8px}
 .goalin input{display:block;width:100%;min-width:0;min-height:44px;margin-top:4px;border:1px solid var(--soft);border-radius:8px;padding:0 8px;background:var(--bg);text-align:center}
 #goalBox{outline:0}
+#chartBox{border:0}
+#chartBox summary{min-height:44px;margin:-10px 0;padding:0;align-items:center}
+#chartBox[open] summary{margin-bottom:0}
+#chartBox h2::before{content:'+';display:inline-block;width:1.1em;color:var(--accent)}
+#chartBox[open] h2::before{content:'−'}
 #chart svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
 #chart text{font-size:17px;fill:var(--soft)}
 #chart .grid{stroke:var(--line)}
@@ -284,9 +289,11 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
         <div id="statsCourt"></div>
       </section>
       <section class="card" aria-label="Progress">
-        <h2 id="chartTitle"></h2>
-        <p class="soft small" id="chartText" role="status"></p>
-        <div id="chart"></div>
+        <details id="chartBox">
+          <summary><h2 id="chartTitle"></h2></summary>
+          <p class="soft small" id="chartText" role="status"></p>
+          <div id="chart"></div>
+        </details>
       </section>
       <section class="card" aria-label="MVP titles">
         <h2>MVP titles</h2>
@@ -809,6 +816,7 @@ const perfectSpots = (rounds, t) => rounds.filter(r => typeOf(r) === t).flatMap(
   r.made.flatMap((n, i) => n === SHOTS ? [{at:r.at, note:TYPES[t].spots[i].name}] : []));
 const freeThrows = (rounds, min) => ofType(rounds, 'ft').filter(r => sum(r.made) >= min).map(r => ({at:r.at, note:sum(r.made) + ' in a row'}));
 const goodRounds = (rounds, t, min) => rounds.filter(r => typeOf(r) === t && sum(r.made) >= min).map(r => ({at:r.at, note:TYPES[t].name + ' ' + sum(r.made) + '/50'}));
+const everySpot = (rounds, min) => rounds.filter(r => typeOf(r) !== 'ft' && Math.min(...r.made) >= min).map(r => ({at:r.at, note:`${TYPES[typeOf(r)].name} ${sum(r.made)}/50`}));
 const BADGES = [
   {id:'bullseye', name:'Bullseye', how:'Make 10/10 from a 2P spot', color:'#1f4fa8', check:r => perfectSpots(r, '2p')},
   {id:'deep', name:'Deep Range', how:'Make 10/10 from a 3P spot', color:'#5b2d8e', check:r => perfectSpots(r, '3p')},
@@ -817,8 +825,9 @@ const BADGES = [
   {id:'ft20', name:'Absolute Zero', how:'Make 20 free throws in a row', color:'#0f2f66', check:r => freeThrows(r, 20)},
   {id:'hot', name:'Hot Hand', how:'Make 40 or more in a 2P round', color:'#5a1420', check:r => goodRounds(r, '2p', 40)},
   {id:'sniper', name:'Sniper', how:'Make 35 or more in a 3P round', color:'#1f6b41', check:r => goodRounds(r, '3p', 35)},
-  {id:'nocold', name:'No Cold Spots', how:'Make 7 or more from every spot in a 2P or 3P round', color:'#0f7a72', check:rounds => rounds.filter(r => typeOf(r) !== 'ft' && Math.min(...r.made) >= 7)
-    .map(r => ({at:r.at, note:`${TYPES[typeOf(r)].name} ${sum(r.made)}/50`}))},
+  {id:'nocold', name:'No Cold Spots', how:'Make 7 or more from every spot in a 2P or 3P round', color:'#0f7a72', check:r => everySpot(r, 7)},
+  {id:'all8', name:'Heating Up', how:'Make 8 or more from every spot in a 2P or 3P round', color:'#b5520f', check:r => everySpot(r, 8)},
+  {id:'all9', name:'On Fire', how:'Make 9 or more from every spot in a 2P or 3P round', color:'#a3151d', check:r => everySpot(r, 9)},
   {id:'best', name:'New Best', how:'Beat your best 2P or 3P round', color:'#c4541b', check:rounds => ['2p', '3p'].flatMap(t => {
     let best = null; const out = [];
     for (const r of ofType(rounds, t)) {
@@ -860,6 +869,8 @@ const ICONS = {
   ice:['.....w.....','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','..w.www.w..','wwwwwwwwwww','..w.www.w..','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','.....w.....'],
   hot:['.....o.....','....oo.....','....ooo....','..o.oooo...','..oooyoo.o.','.ooooyyooo.','.oooyyyooo.','.ooyywyyoo.','.ooyywwyoo.','..oyywwyo..','...ooooo...'],
   nocold:['...........','....yyy....','....yyy....','.yyy...yyy.','.yyy...yyy.','...........','...........','yyy.....yyy','yyy.....yyy'],
+  all8:['...........','.www.......','ww.ww...y..','ww.ww...y..','.www..yyyyy','ww.ww...y..','ww.ww...y..','ww.ww......','.www.......'],
+  all9:['...........','.www.......','ww.ww...y..','ww.ww...y..','ww.ww.yyyyy','.wwww...y..','...ww...y..','..ww.......','.ww........'],
   best:['.....w.....','....www....','...wwwww...','..wwwwwww..','.wwwwwwwww.','....www....','....www....','....www....','...........','....www....','....www....'],
   ft15:['...........','.ww..wwwww.','www..ww....','.ww..ww....','.ww..wwww..','.ww.....ww.','.ww.....ww.','.ww..ww.ww.','.ww...www..'],
   ft20:['...........','.www...www.','ww.ww.ww.ww','...ww.ww.ww','..ww..ww.ww','.ww...ww.ww','ww....ww.ww','ww....ww.ww','wwwww..www.']
