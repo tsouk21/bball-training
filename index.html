@@ -79,6 +79,11 @@ main{display:grid;gap:16px}
 #statsCourt svg{display:block;width:100%;border-radius:10px}
 #statsCourt .spot{cursor:default}
 #statsCourt .spot text{font-size:80px}
+.bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+#openBackup{margin-left:auto}
+#bkText{width:100%;font:inherit;font-size:1.1667rem;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:8px;padding:8px;resize:vertical;overflow-wrap:anywhere}
+#bkMsg{color:var(--accent);min-height:1.2em}
+#backup .opts{flex:0 1 auto;gap:12px}
 .medal{display:block;width:46px;height:46px;image-rendering:pixelated}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
 .badges button{position:relative;display:grid;justify-items:center;align-content:start;gap:4px;padding:8px 2px 6px;font-size:1.1667rem;line-height:.95}
@@ -163,7 +168,8 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 .picks button.look.court-pick{width:104px;padding:6px;gap:4px;justify-items:stretch;text-transform:none}
 @media(max-width:819px){
   header,main{padding:10px}
-  header{padding-bottom:0}
+  header{padding-bottom:0;gap:8px 12px}
+  header .link{min-height:36px}
   main,.page,.game{gap:10px}
   .card{padding:10px;gap:8px}
   .tools button,nav button{min-height:36px}
@@ -188,6 +194,7 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 <header>
   <h1>Basketball Training</h1>
   <nav id="games" aria-label="Games"></nav>
+  <button class="link" id="openBackup" disabled>Backup</button>
 </header>
 <main>
   <p id="msg" role="status" hidden></p>
@@ -244,6 +251,22 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
     </div>
   </div>
 </main>
+
+<dialog class="ed" id="backup" aria-labelledby="bkTitle">
+  <div class="opts">
+    <h2 id="bkTitle">Backup</h2>
+    <p id="bkWhat"></p>
+    <div class="bk"><button class="primary" id="bkFile">Save backup file</button><button id="bkCopy">Copy as text</button></div>
+    <h2>Restore</h2>
+    <p class="soft">Adds the players and rounds from a backup. Nothing you have here is deleted.</p>
+    <div class="bk"><button id="bkPick">Choose backup file</button></div>
+    <input type="file" id="bkInput" accept=".txt,.json,text/plain,application/json" hidden>
+    <textarea id="bkText" rows="3" placeholder="Or paste a backup text here" aria-label="Backup text" autocomplete="off" spellcheck="false"></textarea>
+    <div class="bk"><button id="bkRestore">Restore from text</button></div>
+    <p id="bkMsg" role="status"></p>
+  </div>
+  <div class="end"><button id="bkClose">Close</button></div>
+</dialog>
 
 <dialog id="ask" aria-labelledby="askText">
   <p id="askText"></p>
@@ -1006,6 +1029,91 @@ $('save').onclick = async () => {
   if (saved) celebrate(before, roundsOf(player), player, oldTop);
 };
 
+/* ---------- Backup and restore ---------- */
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const backupText = () => JSON.stringify({app:'bball-training', version:1, savedAt:Date.now(), players:db.players, sessions:db.sessions, court:db.court});
+const bkSay = m => { $('bkMsg').textContent = m; };
+
+// A backup comes from outside the page, so keep only what is well formed.
+function readBackup(text){
+  const b = JSON.parse(text), hex = v => /^#[0-9a-f]{6}$/i.test(v), whole = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+  if (!b || !Array.isArray(b.players) || !Array.isArray(b.sessions)) throw new Error('not a backup');
+  const cleanLook = a => {
+    const out = {};
+    for (const k in LOOKS) if (a && typeof a[k] === 'string') out[k] = LOOKS[k].includes(a[k]) ? a[k] : k === 'hair' ? fullLook({hair:a[k]}).hair : AVATAR[k];
+    for (const k in COLORS) if (a && hex(a[k])) out[k] = a[k];
+    if (a && /^[0-9]{0,2}$/.test(a.number)) out.number = String(a.number);
+    return out;
+  };
+  const players = b.players.filter(p => p && typeof p.id === 'string' && p.id && typeof p.name === 'string' && p.name.trim())
+    .map(p => ({id:p.id, name:p.name.trim().slice(0, 24), ...(p.avatar ? {avatar:cleanLook(p.avatar)} : {})}));
+  const sessions = b.sessions.filter(r => {
+    if (!r || typeof r.id !== 'string' || r.game !== 'shooting' || !Number.isFinite(r.at) || !Array.isArray(r.made)) return false;
+    const type = typeOf(r), ft = type === 'ft';
+    return r.made.length === TYPES[type].spots.length && r.made.every(n => whole(n, ft ? 10000 : SHOTS))
+      && (r.shots === undefined ? r.made.every(n => n <= SHOTS) : ft && whole(r.shots, 10001) && r.shots >= Math.max(SHOTS, r.made[0]));
+  }).map(r => ({id:r.id, player:r.player, game:r.game, type:typeOf(r), at:r.at, made:[...r.made], ...(r.shots ? {shots:r.shots} : {})}));
+  return {players, sessions, court:b.court ? fullCourt(b.court) : null};
+}
+
+async function restore(text){
+  let b;
+  try { b = readBackup(text.trim()); } catch (e) { bkSay('This is not a complete backup. Nothing was changed.'); return; }
+  // Same player: same id, or the same name added separately on this device.
+  const players = [...db.players], idFor = new Map();
+  for (const p of b.players) {
+    const same = players.find(x => x.id === p.id) || players.find(x => x.name.toLowerCase() === p.name.toLowerCase());
+    if (!same) players.push(p);
+    idFor.set(p.id, same ? same.id : p.id);
+  }
+  const have = new Set(db.sessions.map(r => r.id)), rounds = [];
+  for (const r of b.sessions) if (idFor.has(r.player) && !have.has(r.id)) { have.add(r.id); rounds.push({...r, player:idFor.get(r.player)}); }
+  const newPlayers = players.length - db.players.length, court = db.court || b.court;
+  const next = {...db, players, sessions:[...db.sessions, ...rounds]};
+  if (court) next.court = court;
+  if (!await commit(next)) { bkSay('Could not save. Nothing was changed.'); return; }
+  if (!current && players.length) current = players[0].id;
+  $('bkText').value = '';
+  renderFloor(); select(current); bkCount();
+  bkSay(newPlayers || rounds.length ? `Added ${plural(newPlayers, 'player')} and ${plural(rounds.length, 'round')}.` : 'Everything in this backup is already here.');
+}
+function bkCount(){
+  $('bkWhat').textContent = `${plural(db.players.length, 'player')} and ${plural(db.sessions.length, 'round')} are saved in this browser only. Keep a backup somewhere safe.`;
+  $('bkFile').disabled = $('bkCopy').disabled = !db.players.length;
+}
+$('openBackup').onclick = () => { bkCount(); bkSay(''); $('bkText').value = ''; $('backup').showModal(); };
+$('bkClose').onclick = () => $('backup').close();
+$('bkFile').onclick = async () => {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  const name = `bball-backup-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.txt`;
+  const file = new File([backupText()], name, {type:'text/plain'});
+  // phones: the share sheet, to save it to files, a chat or email; otherwise a normal download
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({files:[file]})) {
+    try { await navigator.share({files:[file]}); bkSay('Backup shared. Check that it arrived where you sent it.'); return; }
+    catch (e) { if (e.name === 'AbortError') { bkSay('Cancelled, no backup was saved.'); return; } }
+  }
+  const a = el('a'); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  bkSay(`Look for ${name} in your downloads. If it is not there, use Copy as text.`);
+};
+$('bkCopy').onclick = async () => {
+  const text = backupText();
+  try { await navigator.clipboard.writeText(text); bkSay('Copied. Paste it into a note or a message to yourself.'); }
+  catch (e) {                          // not allowed here (for example on the ESP32's plain http): select it instead
+    $('bkText').value = text; $('bkText').focus(); $('bkText').select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {}
+    if (ok) $('bkText').value = '';
+    bkSay(ok ? 'Copied. Paste it into a note or a message to yourself.' : 'The text is selected above. Copy it and keep it in a note.');
+  }
+};
+$('bkPick').onclick = () => $('bkInput').click();
+$('bkInput').onchange = async () => {
+  const f = $('bkInput').files[0]; $('bkInput').value = '';
+  if (!f) return;
+  try { await restore(await f.text()); } catch (e) { bkSay('Could not read this file. Nothing was changed.'); }
+};
+$('bkRestore').onclick = () => $('bkText').value.trim() ? restore($('bkText').value) : bkSay('Paste a backup text first.');
+
 /* ---------- Avatar editor ---------- */
 const TABS = {
   Face:[['shape','Face shape'], ['skin','Skin'], ['eyes','Eye color'], ['mouth','Expression'], ['beard','Facial hair']],
@@ -1128,7 +1236,7 @@ $('edSave').onclick = async () => {
   if (document.readyState !== 'complete') await new Promise(r => addEventListener('load', r));
   await new Promise(r => setTimeout(r, 50));
   try { drafts = JSON.parse(localStorage.getItem('bball-drafts')) || {}; } catch (e) {}
-  try { db = (await store.load()) || db; $('add').disabled = $('editCourt').disabled = false; }   // adding before this would overwrite the saved list
+  try { db = (await store.load()) || db; $('add').disabled = $('editCourt').disabled = $('openBackup').disabled = false; }   // adding before this would overwrite the saved list
   catch (e) { say('Could not load saved data. Reload the page to try again.'); }
   if (db.players.length) current = db.players[0].id;
   readHistory();

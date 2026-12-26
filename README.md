@@ -18,6 +18,7 @@ Open `index.html` in a browser. It needs no build step and no internet.
 ## Data
 
 Players, rounds and the court style are stored in the browser's `localStorage` for now.
+**Backup** in the page saves them to a file or text, and restores them in another browser.
 To keep them on the ESP32, change `store.load` and `store.save` in `index.html` to call the device.
 
 ## Fonts
