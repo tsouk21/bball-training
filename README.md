@@ -1,6 +1,6 @@
 # bball-training
 
-Basketball training dashboard: one self-contained web page, made for phones and meant to be served by an ESP32.
+Basketball training dashboard: one self-contained web page, made for phones. The trainer adds players and rounds; each player can get a private, read-only page.
 
 ## Try it
 
@@ -17,9 +17,21 @@ Open `index.html` in a browser. It needs no build step and no internet.
 
 ## Data
 
-Players, rounds and the court style are stored in the browser's `localStorage` for now.
-**Backup** in the page saves them to a file or text, and restores them in another browser.
-To keep them on the ESP32, change `store.load` and `store.save` in `index.html` to call the device.
+Everything is stored on the device first (the browser's `localStorage`), so the page works without a connection.
+When the trainer logs in under **Data**, it is also saved online in Firebase and shared between the trainer's devices.
+**Backup** saves a separate copy to a file or text.
+
+## Player pages
+
+A player's stats page has **Share link**. The link contains a long random code and shows only that player's avatar, stats and badges, plus who holds the MVP titles and with what score.
+Anyone who has the link can open it, but nothing can be changed there. **Replace link** switches off the old one.
+
+## Firebase setup
+
+1. Authentication: enable Email/Password and add one user, the trainer.
+2. Firestore: create the database in production mode.
+3. Firestore, Rules: paste `firestore.rules` with the trainer's User UID filled in, and publish.
+4. Put the project's `apiKey` and `projectId` in `FIREBASE` in `index.html`. They are not secret; the rules protect the data.
 
 ## Fonts
 

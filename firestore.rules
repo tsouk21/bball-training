@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Paste the trainer's User UID between the quotes (Firebase: Authentication, Users).
+    function trainer() {
+      return request.auth != null && request.auth.uid == 'PASTE-UID-HERE';
+    }
+    // The document name is the long random code in a player's private link:
+    // whoever has the code can read that one player, only the trainer can list or change them.
+    match /players/{code} {
+      allow get: if true;
+      allow list, write: if trainer();
+    }
+  }
+}

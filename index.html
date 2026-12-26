@@ -79,6 +79,20 @@ main{display:grid;gap:16px}
 #statsCourt svg{display:block;width:100%;border-radius:10px}
 #statsCourt .spot{cursor:default}
 #statsCourt .spot text{font-size:80px}
+#openBackup::before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--line)}
+#openBackup[data-state=ok]::before{background:#2f9e5b}
+#openBackup[data-state=busy]::before,#openBackup[data-state=wait]::before{background:#e9a820}
+#openBackup[data-state=bad]::before{background:#d92f2f}
+#backup .opts>*{flex-shrink:0}
+#backup textarea{min-height:88px}
+#olForm{display:grid;gap:8px}
+#olForm input{min-height:44px;min-width:0;border:1px solid var(--soft);border-radius:8px;padding:0 12px;background:var(--bg)}
+#olWho,#linkText{overflow-wrap:anywhere}
+#olIn .tools{margin-top:8px}
+.view #home,.view header nav,.view #openBackup,.view #back,.view #linkCard{display:none}
+.view .who{gap:16px}
+.view .who .av{width:96px;height:124px}
+.view .who h2{font-size:2.333rem;line-height:1}
 .bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 #openBackup{margin-left:auto}
 #bkText{width:100%;font:inherit;font-size:1.1667rem;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:8px;padding:8px;resize:vertical;overflow-wrap:anywhere}
@@ -194,10 +208,11 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 <header>
   <h1>Basketball Training</h1>
   <nav id="games" aria-label="Games"></nav>
-  <button class="link" id="openBackup" disabled>Backup</button>
+  <button class="link" id="openBackup" disabled>Data</button>
 </header>
 <main>
   <p id="msg" role="status" hidden></p>
+  <p class="card" id="viewWait" role="status" hidden>Loading...</p>
   <div class="page" id="home">
     <section class="card" aria-label="Players">
       <div class="players" id="players"></div>
@@ -228,8 +243,12 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
   </div>
 
   <div class="page" id="stats" hidden>
-    <div class="who"><button id="back">Back</button><div id="statsAv"></div><h2 id="statsName"></h2></div>
-    <p class="soft" id="noStats">No rounds saved yet. Go back, fill in every spot and save the round.</p>
+    <div class="who"><button id="back">Back</button><div id="statsAv"></div><div><h2 id="statsName"></h2><p class="soft small" id="viewNote"></p></div></div>
+    <section class="card" id="linkCard" aria-label="Player link">
+      <p id="linkText" role="status"></p>
+      <div class="tools"><button id="linkShare">Share link</button><button class="link" id="linkNew">Replace link</button></div>
+    </section>
+    <p class="soft" id="noStats">No rounds saved yet.</p>
     <div class="statgrid" id="statsBody">
       <div class="page">
       <section class="card" aria-label="All sessions">
@@ -254,9 +273,20 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 
 <dialog class="ed" id="backup" aria-labelledby="bkTitle">
   <div class="opts">
-    <h2 id="bkTitle">Backup</h2>
+    <h2 id="bkTitle">Online</h2>
+    <p id="olText" role="status"></p>
+    <form id="olForm">
+      <input id="olEmail" type="email" placeholder="Email" aria-label="Email" autocomplete="username">
+      <input id="olPass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password">
+      <button class="primary" id="olGo">Log in</button>
+    </form>
+    <div id="olIn" hidden>
+      <p class="soft small" id="olWho"></p>
+      <div class="tools"><button id="olSync">Sync now</button><button class="link" id="olOut">Log out</button></div>
+    </div>
+    <h2>Backup</h2>
     <p id="bkWhat"></p>
-    <div class="bk"><button class="primary" id="bkFile">Save backup file</button><button id="bkCopy">Copy as text</button></div>
+    <div class="bk"><button id="bkFile">Save backup file</button><button id="bkCopy">Copy as text</button></div>
     <h2>Restore</h2>
     <p class="soft">Adds the players and rounds from a backup. Nothing you have here is deleted.</p>
     <div class="bk"><button id="bkPick">Choose backup file</button></div>
@@ -298,13 +328,15 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 </dialog>
 
 <script>
-/* ---------- Storage ----------
-   PC testing: data lives in this browser's localStorage.
-   ESP32: replace the two bodies with fetch('/api/data') GET and POST;
-   the rest of the page does not change. */
+/* ---------- Storage on this device ----------
+   VIEW is the code of a player's private link; that page never touches the trainer's data. */
+const VIEW = (/^#p=([0-9a-f]{32})$/.exec(location.hash) || [])[1] || (location.hash.startsWith('#p=') ? 'broken-link' : null);
+if (VIEW) document.body.classList.add('view');
+onhashchange = () => location.reload();
+let ready = false;
 const store = {
-  async load(){ return JSON.parse(localStorage.getItem('bball') || 'null'); },
-  async save(data){ localStorage.setItem('bball', JSON.stringify(data)); }
+  load(){ return JSON.parse(localStorage.getItem('bball') || 'null'); },
+  save(data){ localStorage.setItem('bball', JSON.stringify(data)); }
 };
 
 /* ---------- Games: add the next one here, plus an element with the same id ---------- */
@@ -606,8 +638,9 @@ const keepDrafts = () => { try { localStorage.setItem('bball-drafts', JSON.strin
 const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
 
 // Apply a change only if it was really stored.
-async function commit(next){
-  try { await store.save(next); db = next; say(); return true; }
+async function commit(next, quiet){       // quiet: a change made by the sync itself
+  if (VIEW) return false;
+  try { store.save(next); db = next; if (!quiet) { say(); queueSync(); } return true; }
   catch (e) { say('Could not save. Nothing was changed, please try again.'); return false; }
 }
 
@@ -705,9 +738,9 @@ function render(){
 
   $('tools').hidden = !player;
   GAMES.forEach(g => $(g.id).hidden = !player || g.id !== game);
-  if (!player) page = 'home';
+  if (!player && !VIEW) page = 'home';
   $('home').hidden = page !== 'home';
-  $('stats').hidden = page !== 'stats';
+  $('stats').hidden = page !== 'stats' || !player;
   if (!player) return;
   $('delPlayer').setAttribute('aria-label', 'Remove ' + player.name);
   if (page === 'stats') renderStats(player);
@@ -757,10 +790,11 @@ const MVPS = {
   'ft':{id:'mvpft', name:'FT MVP', color:'#1b7fa8'}
 };
 function mvps(sessions){
+  if (VIEW) return viewTop;
   const top = {};
   [...sessions].filter(r => r.game === 'shooting' && db.players.some(p => p.id === r.player)).sort((a, b) => a.at - b.at).forEach(r => {
     const t = typeOf(r), n = sum(r.made);
-    if (n > (top[t] ? top[t].n : 0)) top[t] = {n, player:r.player, score:n + '/' + shotsOf(r)};
+    if (n > (top[t] ? top[t].n : 0)) top[t] = {n, player:r.player, name:nameOf(r.player), score:n + '/' + shotsOf(r)};
   });
   return top;
 }
@@ -812,7 +846,7 @@ function renderBadges(rounds){
   const top = mvps(db.sessions);
   $('mvps').replaceChildren(...Object.keys(MVPS).map(t => {
     const h = top[t], d = el('div', null, h && h.player === current ? '' : 'other');
-    d.append(drawMedal(MVPS[t]), el('span', MVPS[t].name), el('span', h ? `${nameOf(h.player)} ${h.score}` : 'Nobody yet', 'soft small'));
+    d.append(drawMedal(MVPS[t]), el('span', MVPS[t].name), el('span', h ? `${h.name} ${h.score}` : 'Nobody yet', 'soft small'));
     return d;
   }));
   const i = BADGES.findIndex(b => b.id === badgeShown);
@@ -831,7 +865,7 @@ function celebrate(before, after, player, oldTop){
   for (const t of Object.keys(MVPS).reverse()) {
     const h = top[t], old = oldTop[t];
     if (h && h.player === player && (!old || old.player !== player))
-      fresh.unshift([MVPS[t], 1, `Best ${TYPES[t].name} round: ${h.score}` + (old ? `. Taken from ${nameOf(old.player)}!` : '')]);
+      fresh.unshift([MVPS[t], 1, `Best ${TYPES[t].name} round: ${h.score}` + (old ? `. Taken from ${old.name}!` : '')]);
   }
   if (!fresh.length) return;
   const count = fresh.reduce((t, x) => t + x[1], 0);
@@ -878,6 +912,7 @@ function renderStats(player){
   const rounds = roundsOf(player.id);
   $('statsAv').replaceChildren(drawAvatar(player.avatar));
   $('statsName').textContent = player.name;
+  if (!VIEW) renderLink();
   $('noStats').hidden = rounds.length > 0;
   $('statsBody').hidden = !rounds.length;
   if (!rounds.length) return;
@@ -933,7 +968,8 @@ function roundTable(list, t){
       await commit({...db, sessions: db.sessions.filter(s => s.id !== r.id)});
       render();
     };
-    td.append(b); tr.append(td); body.append(tr);
+    if (!VIEW) td.append(b);
+    tr.append(td); body.append(tr);
   });
   if (list.length > 1) body.append(line(['All', ...spotCells(i => pct(list.reduce((a, r) => a + r.made[i], 0), list.length * SHOTS)),
     score(list), pct(madeIn(list), shotsIn(list)), ''], 'td', 'avg'));
@@ -952,7 +988,7 @@ function readHistory(){
   page = s && s.page === 'stats' && db.players.some(p => p.id === s.player) ? 'stats' : 'home';
   if (page === 'stats') { current = s.player; openDays = null; }
 }
-onpopstate = () => { readHistory(); if (current) spot = Math.max(0, draft().indexOf(null)); render(); scrollTo(0, 0); };
+onpopstate = () => { if (VIEW) return; readHistory(); if (current) spot = Math.max(0, draft().indexOf(null)); render(); scrollTo(0, 0); };
 $('openStats').onclick = openStats;
 $('back').onclick = () => { if (history.state && history.state.page === 'stats') history.back(); else { page = 'home'; render(); } };
 
@@ -1007,7 +1043,9 @@ $('addForm').onsubmit = async e => {
 $('delPlayer').onclick = async () => {
   const p = db.players.find(p => p.id === current);
   if (!await ask(`Remove ${p.name} and all their saved rounds?`, 'Remove player')) return;
-  if (await commit({...db, players: db.players.filter(x => x.id !== p.id), sessions: db.sessions.filter(s => s.player !== p.id)})) {
+  const doc = db.cloud && db.cloud.docs[p.id], cloud = db.cloud && {...db.cloud, docs:{...db.cloud.docs}};
+  if (doc) { delete cloud.docs[p.id]; cloud.gone = [...cloud.gone, {code:doc.code, id:p.id, removed:true}]; }
+  if (await commit({...db, ...(cloud ? {cloud} : {}), players: db.players.filter(x => x.id !== p.id), sessions: db.sessions.filter(s => s.player !== p.id)})) {
     for (const k in drafts) if (k.split(':')[0] === p.id) delete drafts[k];
     keepDrafts();
     select(db.players.length ? db.players[0].id : null);
@@ -1078,7 +1116,7 @@ async function restore(text){
   bkSay(newPlayers || rounds.length ? `Added ${plural(newPlayers, 'player')} and ${plural(rounds.length, 'round')}.` : 'Everything in this backup is already here.');
 }
 function bkCount(){
-  $('bkWhat').textContent = `${plural(db.players.length, 'player')} and ${plural(db.sessions.length, 'round')} are saved in this browser only. Keep a backup somewhere safe.`;
+  $('bkWhat').textContent = `${plural(db.players.length, 'player')} and ${plural(db.sessions.length, 'round')} are on this device. A backup is an extra copy you keep yourself.`;
   $('bkFile').disabled = $('bkCopy').disabled = !db.players.length;
 }
 $('openBackup').onclick = () => { bkCount(); bkSay(''); $('bkText').value = ''; $('backup').showModal(); };
@@ -1113,6 +1151,263 @@ $('bkInput').onchange = async () => {
   try { await restore(await f.text()); } catch (e) { bkSay('Could not read this file. Nothing was changed.'); }
 };
 $('bkRestore').onclick = () => $('bkText').value.trim() ? restore($('bkText').value) : bkSay('Paste a backup text first.');
+
+/* ---------- Online copy (Firebase, plain web requests, no library) ----------
+   Every player is one document, players/<code>. The code is random and is also the player's private link.
+   This device keeps working from its own copy; sync() merges the two. firestore.rules decides who may do what.
+   db.cloud remembers the last sync: docs[playerId] = {code, hash, ids, pub}, gone = codes to switch off. */
+const FIREBASE = {key:'AIzaSyAhrH4P0aR5HRbabyyQPgqRWsrtNs7DifI', project:'bball-training-dd171'};
+const DOCS = `https://firestore.googleapis.com/v1/projects/${FIREBASE.project}/databases/(default)/documents/players`;
+const SITE = location.protocol.startsWith('http') ? location.origin + location.pathname : 'https://tsouk21.github.io/bball-training/';
+let login = null, token = null, syncing = false, syncAgain = false, syncTimer = 0;
+try { login = JSON.parse(localStorage.getItem('bball-login')); } catch (e) {}
+
+async function call(url, options = {}){
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
+  let res, body;
+  try { res = await fetch(url, {...options, signal:stop.signal, cache:'no-store'}); body = await res.json(); }
+  catch (e) { throw Object.assign(new Error('offline'), {offline:true}); }
+  finally { clearTimeout(timer); }
+  if (!res.ok) throw Object.assign(new Error((body.error && body.error.message) || 'error'), {status:res.status, kind:body.error && body.error.status});
+  return body;
+}
+const post = (url, data) => call(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+const keepLogin = () => { try { login ? localStorage.setItem('bball-login', JSON.stringify(login)) : localStorage.removeItem('bball-login'); } catch (e) {} };
+
+async function logIn(email, password){
+  const r = await post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FIREBASE.key, {email, password, returnSecureToken:true});
+  login = {email:r.email, uid:r.localId, refresh:r.refreshToken}; keepLogin();
+  token = {id:r.idToken, until:Date.now() + (r.expiresIn - 120) * 1000};
+}
+async function getToken(){
+  if (token && Date.now() < token.until) return token.id;
+  const who = login;
+  const r = await post('https://securetoken.googleapis.com/v1/token?key=' + FIREBASE.key, {grant_type:'refresh_token', refresh_token:who.refresh});
+  if (login !== who) throw new Error('logged out');
+  login = {...login, refresh:r.refresh_token}; keepLogin();
+  token = {id:r.id_token, until:Date.now() + (r.expires_in - 120) * 1000};
+  return token.id;
+}
+
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(16))].map(n => n.toString(16).padStart(2, '0')).join('');
+function hash(text){                    // short fingerprint, to see whether something changed
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length.toString(36);
+}
+const sameOrder = c => JSON.stringify(Object.keys(COURT).map(k => fullCourt(c)[k]));
+const core = (p, rounds) => { const a = fullLook(p.avatar);
+  return hash(JSON.stringify([p.name, Object.keys(AVATAR).map(k => a[k]), rounds.map(r => [r.id, typeOf(r), r.at, r.made, r.shots || 0]).sort((x, y) => x[0] < y[0] ? -1 : 1)])); };
+const ownRounds = (state, id) => state.sessions.filter(r => r.player === id);
+
+// Firestore wraps every value in its type.
+const pack = o => ({fields:Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'boolean' ? {booleanValue:v} : typeof v === 'number' ? {integerValue:String(v)} : {stringValue:v}]))});
+const unpack = d => Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, 'integerValue' in v ? +v.integerValue : 'booleanValue' in v ? v.booleanValue : v.stringValue]));
+async function put(code, data, currentDocument){      // currentDocument: only write if the online copy is still the one we read
+  const name = DOCS.split('/v1/')[1] + '/' + code;
+  await call(DOCS.replace(/\/players$/, ':commit'), {method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer ' + await getToken()},
+    body:JSON.stringify({writes:[{update:{name, ...pack(data)}, ...(currentDocument ? {currentDocument} : {})}]})});
+}
+// One document as {code, id, time, stamp, gone, removed, player, sessions, court, top}
+function readDoc(d){
+  const f = unpack(d), out = {code:d.name.split('/').pop(), id:f.player, time:f.time || 0, stamp:d.updateTime, gone:!!f.gone, removed:!!f.removed};
+  if (out.gone) return out;
+  const data = JSON.parse(f.data), b = readBackup(JSON.stringify({players:[{id:f.player, name:f.name, avatar:data.avatar || {}}], sessions:data.sessions, court:data.court}));
+  if (!b.players.length) throw new Error('unreadable');
+  return {...out, player:b.players[0], sessions:b.sessions.filter(r => r.player === f.player), court:b.court, top:JSON.parse(f.top || '{}')};
+}
+async function listDocs(){
+  const out = []; let next = '';
+  do {
+    const r = await call(`${DOCS}?pageSize=100${next && '&pageToken=' + encodeURIComponent(next)}`, {headers:{Authorization:'Bearer ' + await getToken()}});
+    for (const d of r.documents || []) { try { out.push(readDoc(d)); } catch (e) {} }
+    next = r.nextPageToken || '';
+  } while (next);
+  return out;
+}
+
+// Combine the online documents with this device. Returns the new state.
+function mergeOnline(docs){
+  const cloud = {...db.cloud, docs:{...db.cloud.docs}}, off = new Set(cloud.gone.map(g => g.code));
+  let players = [...db.players], sessions = [...db.sessions], court = db.court;
+  const live = new Map(), dead = new Set(), removed = new Set();
+  for (const d of [...docs].sort((a, b) => a.time - b.time)) {
+    if (d.gone) { dead.add(d.code); if (d.removed) removed.add(d.id); }
+    else if (!off.has(d.code)) live.set(d.id, d);
+  }
+  // the same player added separately on two devices: use the online id here too
+  for (const d of live.values()) {
+    if (players.some(p => p.id === d.id)) continue;
+    const twin = players.find(p => !cloud.docs[p.id] && !live.has(p.id) && p.name.toLowerCase() === d.player.name.toLowerCase());
+    if (!twin) continue;
+    players = players.map(p => p === twin ? {...p, id:d.id} : p);
+    sessions = sessions.map(r => r.player === twin.id ? {...r, player:d.id} : r);
+    for (const k in drafts) if (k.split(':')[0] === twin.id) { drafts[k.replace(twin.id, d.id)] = drafts[k]; delete drafts[k]; }
+    if (current === twin.id) current = d.id;
+    keepDrafts();
+  }
+  for (const p of [...players]) {
+    const d = live.get(p.id), base = cloud.docs[p.id], mine = sessions.filter(r => r.player === p.id), here = core(p, mine);
+    if (!d) {
+      if (base && removed.has(p.id) && here === base.hash) {      // removed on another device
+        players = players.filter(x => x !== p); sessions = sessions.filter(r => r.player !== p.id); delete cloud.docs[p.id];
+      } else if (base) cloud.docs[p.id] = {code:dead.has(base.code) ? newCode() : base.code};
+      continue;
+    }
+    const there = core(d.player, d.sessions), pub = base && base.code === d.code && there === base.hash ? base.pub : undefined;
+    cloud.docs[p.id] = {code:d.code, hash:there, ids:d.sessions.map(r => r.id), pub};
+    if (here === there || (base && there === base.hash)) continue;      // equal, or only this device changed
+    let keep = d.player, rounds = d.sessions;                             // only the online copy changed
+    if (!base || here !== base.hash) {                                    // both changed: join the rounds, minus those deleted on either side
+      const old = new Set(base && base.ids), a = new Map(mine.map(r => [r.id, r])), b = new Map(d.sessions.map(r => [r.id, r]));
+      rounds = [...new Map([...b, ...a]).values()].filter(r => !old.has(r.id) || (a.has(r.id) && b.has(r.id)));
+      if (base) keep = p;
+    }
+    players = players.map(x => x === p ? {...keep, id:p.id} : x);
+    sessions = [...sessions.filter(r => r.player !== p.id), ...rounds];
+  }
+  for (const d of live.values()) if (!players.some(p => p.id === d.id)) {
+    players.push(d.player); sessions.push(...d.sessions);
+    cloud.docs[d.id] = {code:d.code, hash:core(d.player, d.sessions), ids:d.sessions.map(r => r.id)};
+  }
+  const newest = [...live.values()].filter(d => d.court).sort((a, b) => b.time - a.time)[0];
+  if (newest && (!court || cloud.court === sameOrder(court))) court = newest.court;
+  if (court) cloud.court = sameOrder(court);
+  return {...db, players, sessions, ...(court ? {court} : {}), cloud};
+}
+
+const setDoc = (id, doc) => commit({...db, cloud:{...db.cloud, docs:{...db.cloud.docs, [id]:doc}}}, true);
+async function syncOnce(){
+  if (!db.cloud || db.cloud.uid !== login.uid) await commit({...db, cloud:{uid:login.uid, docs:{}, gone:[]}}, true);
+  for (const g of [...db.cloud.gone]) {
+    await put(g.code, {gone:true, removed:g.removed, player:g.id, time:Date.now()});
+    await commit({...db, cloud:{...db.cloud, gone:db.cloud.gone.filter(x => x.code !== g.code)}}, true);
+  }
+  const docs = await listDocs(), next = mergeOnline(docs), stamps = new Map(docs.map(d => [d.code, d.stamp]));
+  const changed = JSON.stringify([next.players, next.sessions, next.court]) !== JSON.stringify([db.players, db.sessions, db.court]);
+  if (!await commit(next, true)) throw new Error('storage');
+  if (changed) {
+    if (!db.players.some(p => p.id === current)) { current = db.players.length ? db.players[0].id : null; page = 'home'; }
+    if (current) { const d = draft(); if (spot >= d.length) spot = 0; }
+    renderFloor(); render();
+  }
+  for (const {id} of [...db.players]) {
+    const p = db.players.find(x => x.id === id); if (!p) continue;
+    const doc = db.cloud.docs[id] || {code:newCode()}, rounds = ownRounds(db, id), best = mvps(db.sessions), top = {};
+    for (const t in best) top[t] = {name:best[t].name, score:best[t].score, mine:best[t].player === id};
+    const data = JSON.stringify({avatar:fullLook(p.avatar), sessions:rounds, court:fullCourt(db.court)}), mark = core(p, rounds);
+    const pub = hash(mark + JSON.stringify(top) + sameOrder(db.court));
+    if (doc.pub === pub && stamps.has(doc.code)) continue;
+    const stamp = stamps.get(doc.code);
+    await put(doc.code, {player:id, name:p.name, data, top:JSON.stringify(top), time:Date.now()},
+      stamp ? {updateTime:stamp} : {exists:false});
+    if (db.cloud.gone.some(g => g.code === doc.code)) continue;           // link replaced meanwhile
+    if (!db.players.some(x => x.id === id)) await commit({...db, cloud:{...db.cloud, gone:[...db.cloud.gone, {code:doc.code, id, removed:true}]}}, true);
+    else await setDoc(id, {code:doc.code, hash:mark, ids:rounds.map(r => r.id), pub});
+  }
+  if (db.cloud.gone.length) syncAgain = true;
+}
+async function sync(){
+  clearTimeout(syncTimer);
+  if (VIEW || !ready || !login) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; online('busy', 'Saving online...');
+  try {
+    let tries = 0;
+    do {
+      syncAgain = false;
+      try { await syncOnce(); }
+      catch (e) { if ((e.kind === 'FAILED_PRECONDITION' || e.kind === 'ALREADY_EXISTS' || e.kind === 'ABORTED') && ++tries < 4) syncAgain = true; else throw e; }
+    } while (syncAgain && login);
+    if (login) online('ok', `Saved online: ${plural(db.players.length, 'player')} and ${plural(db.sessions.length, 'round')}.`);
+  } catch (e) {
+    if (!login) online('off', '');
+    else if (e.offline) online('wait', 'No connection. Everything is saved on this device and goes online later.');
+    else if (e.kind === 'PERMISSION_DENIED') online('bad', 'Firebase refused access. Check that the access rules are published with your User UID.');
+    else if (e.kind === 'UNAUTHENTICATED' || /TOKEN|USER_|REFRESH/.test(e.message)) { login = null; token = null; keepLogin(); online('bad', 'Please log in again. Everything is still saved on this device.'); }
+    else online('bad', 'Could not save online. Everything is still saved on this device.');
+  }
+  syncing = false;
+  if (page === 'stats' && !VIEW) renderLink();
+}
+const queueSync = () => { if (login && !VIEW) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 1200); } };
+addEventListener('online', () => VIEW ? loadView() : sync());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') VIEW ? loadView() : sync(); });
+
+function online(state, text){
+  $('openBackup').dataset.state = state;
+  $('openBackup').setAttribute('aria-label', 'Data' + (text ? '. ' + text : ''));
+  $('olText').textContent = text || 'Log in to save everything online and to give players their own page.';
+  $('olForm').hidden = !!login; $('olIn').hidden = !login;
+  if (login) $('olWho').textContent = 'Logged in as ' + login.email;
+}
+$('olForm').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('olEmail').value.trim(), password = $('olPass').value;
+  if (!email || !password) { $('olText').textContent = 'Type your email and password.'; return; }
+  $('olGo').disabled = true; $('olText').textContent = 'Logging in...';
+  try { await logIn(email, password); $('olPass').value = ''; await sync(); }
+  catch (err) {
+    $('olText').textContent = err.offline ? 'No connection. Try again when you are online.'
+      : /TOO_MANY/.test(err.message) ? 'Too many tries. Wait a few minutes.' : 'Wrong email or password.';
+  }
+  $('olGo').disabled = false; bkCount();
+};
+$('olSync').onclick = sync;
+$('olOut').onclick = () => { login = null; token = null; keepLogin(); online('off', ''); if (page === 'stats') render(); };
+
+/* The player's private link, on the stats page */
+function renderLink(){
+  const p = db.players.find(x => x.id === current), doc = login && db.cloud && db.cloud.docs[current], live = !!(doc && doc.pub);
+  if (!p) return;
+  $('linkText').textContent = live ? `${p.name} can see this page with a private link, without changing anything.`
+    : login ? 'The link is ready once this player is saved online.' : `Log in under Data to give ${p.name} a private link.`;
+  $('linkShare').hidden = $('linkNew').hidden = !live;
+}
+const linkFor = id => SITE + '#p=' + db.cloud.docs[id].code;
+$('linkShare').onclick = async () => {
+  const p = db.players.find(x => x.id === current), url = linkFor(current);
+  if (matchMedia('(pointer:coarse)').matches && navigator.share) {
+    try { await navigator.share({title:p.name, url}); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); $('linkText').textContent = `Link copied. Send it to ${p.name}.`; }
+  catch (e) { $('linkText').textContent = url; }
+};
+$('linkNew').onclick = async () => {
+  const id = current, p = db.players.find(x => x.id === id);
+  if (!await ask(`Give ${p.name} a new link? The old one stops working.`, 'Replace link')) return;
+  const docs = {...db.cloud.docs}, old = docs[id]; docs[id] = {code:newCode()};
+  await commit({...db, cloud:{...db.cloud, docs, gone:[...db.cloud.gone, {code:old.code, id, removed:false}]}}, true);
+  renderLink(); sync();
+};
+
+/* ---------- Player page: index.html#p=<code>, read only ---------- */
+let viewTop = {}, viewBusy = false;
+function showView(d, note){
+  db = {players:[d.player], sessions:d.sessions, court:d.court}; current = d.player.id; page = 'stats';
+  viewTop = {};
+  for (const t in MVPS) { const h = d.top[t]; if (h) viewTop[t] = {player:h.mine ? current : '', name:String(h.name), score:String(h.score), n:0}; }
+  document.title = d.player.name; $('viewNote').textContent = note; $('viewWait').hidden = true;
+  render();
+}
+async function loadView(){
+  if (viewBusy) return;
+  viewBusy = true;
+  const when = d => new Date(d.time).toLocaleString([], {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit', hour12:false}), box = 'bball-view-' + VIEW;
+  try {
+    const raw = await call(`${DOCS}/${VIEW}?key=${FIREBASE.key}`), d = readDoc(raw);
+    if (d.gone) throw Object.assign(new Error('gone'), {status:404});
+    try { localStorage.setItem(box, JSON.stringify(raw)); } catch (e) {}
+    showView(d, 'Updated ' + when(d));
+  } catch (e) {
+    let old = null;
+    if (e.status === 404) { try { localStorage.removeItem(box); } catch (e2) {} db = {players:[], sessions:[]}; current = null; render(); }
+    else try { old = readDoc(JSON.parse(localStorage.getItem(box))); } catch (e2) {}
+    if (old) showView(old, 'No connection. Last update ' + when(old));
+    else { $('viewWait').hidden = false; $('viewWait').textContent = e.status === 404 ? 'This link is no longer active. Ask your trainer for a new one.' : 'Could not load your page. Check your connection and open it again.'; }
+  }
+  viewBusy = false;
+}
 
 /* ---------- Avatar editor ---------- */
 const TABS = {
@@ -1232,16 +1527,18 @@ $('edSave').onclick = async () => {
 };
 
 (async () => {
+  if (VIEW) { $('viewWait').hidden = false; loadView(); return; }
   // Opened as a local file, Chrome can report empty storage if it is read while the page is still loading.
   if (document.readyState !== 'complete') await new Promise(r => addEventListener('load', r));
   await new Promise(r => setTimeout(r, 50));
   try { drafts = JSON.parse(localStorage.getItem('bball-drafts')) || {}; } catch (e) {}
-  try { db = (await store.load()) || db; $('add').disabled = $('editCourt').disabled = $('openBackup').disabled = false; }   // adding before this would overwrite the saved list
+  try { db = store.load() || db; ready = true; $('add').disabled = $('editCourt').disabled = $('openBackup').disabled = false; }   // adding before this would overwrite the saved list
   catch (e) { say('Could not load saved data. Reload the page to try again.'); }
   if (db.players.length) current = db.players[0].id;
   readHistory();
   if (current) spot = Math.max(0, draft().indexOf(null));
   buildSpots(); renderFloor(); render(); revealPlayer();
+  online(login ? 'busy' : 'off', ''); sync();
 })();
 </script>
 </body>
