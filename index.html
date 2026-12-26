@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Basketball Training</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="180x180" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{
   color-scheme:light dark;
@@ -89,7 +90,7 @@ main{display:grid;gap:16px}
 #olForm input{min-height:44px;min-width:0;border:1px solid var(--soft);border-radius:8px;padding:0 12px;background:var(--bg)}
 #olWho,#linkText{overflow-wrap:anywhere}
 #olIn .tools{margin-top:8px}
-.view #home,.view header nav,.view #openBackup,.view #back,.view #linkCard{display:none}
+.view #home,.view header nav,.view #openBackup,.view #back,.view #linkCard,.view #setGoals{display:none}
 .view .who{gap:16px}
 .view .who .av{width:96px;height:124px}
 .view .who h2{font-size:2.333rem;line-height:1}
@@ -99,6 +100,21 @@ main{display:grid;gap:16px}
 #bkMsg{color:var(--accent);min-height:1.2em}
 #backup .opts{flex:0 1 auto;gap:12px}
 .medal{display:block;width:46px;height:46px;image-rendering:pixelated}
+#goals{display:grid;gap:14px}
+#goals .row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bar{height:14px;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.goalin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 8px}
+.goalin input{display:block;width:100%;min-width:0;min-height:44px;margin-top:4px;border:1px solid var(--soft);border-radius:8px;padding:0 8px;background:var(--bg);text-align:center}
+#goalBox{outline:0}
+#chart svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
+#chart text{font-size:17px;fill:var(--soft)}
+#chart .grid{stroke:var(--line)}
+#chart .goal{stroke:var(--ink);stroke-width:2;stroke-dasharray:6 5}
+#chart .goalname{fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+#chart .line{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
+#chart .dot{fill:var(--accent);stroke:var(--card);stroke-width:2}
+#chart .cross{stroke:var(--soft)}
 .badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
 .badges button{position:relative;display:grid;justify-items:center;align-content:start;gap:4px;padding:8px 2px 6px;font-size:1.1667rem;line-height:.95}
 .badges button.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
@@ -161,9 +177,9 @@ tr.avg td{font-weight:600;background:var(--bg)}
 .players span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:12px;padding:0;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0009}
-:is(#ask,#move){width:min(380px,calc(100vw - 24px));padding:20px}
+:is(#ask,#move,#goalBox){width:min(380px,calc(100vw - 24px));padding:20px}
 .end{display:flex;justify-content:flex-end;gap:8px}
-:is(#ask,#move) .end{margin-top:20px}
+:is(#ask,#move,#goalBox) .end{margin-top:20px}
 .ed[open]{display:flex;flex-direction:column;overflow:hidden}
 .top{display:flex;gap:16px;align-items:center;padding:16px;border-bottom:1px solid var(--line)}
 .top .av{width:144px;height:186px;background:var(--sun);border-radius:8px}
@@ -254,6 +270,11 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
       <p id="linkText" role="status"></p>
       <div class="tools"><button id="linkShare">Share link</button><button class="link" id="linkNew">Replace link</button></div>
     </section>
+    <section class="card" id="goalCard" aria-label="Goals">
+      <h2>Goals</h2>
+      <div id="goals"></div>
+      <div class="tools"><button id="setGoals">Set goals</button></div>
+    </section>
     <p class="soft" id="noStats">No rounds saved yet.</p>
     <div class="statgrid" id="statsBody">
       <div class="page">
@@ -261,6 +282,11 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
         <h2>All sessions</h2>
         <div class="tiles" id="tiles"></div>
         <div id="statsCourt"></div>
+      </section>
+      <section class="card" aria-label="Progress">
+        <h2 id="chartTitle"></h2>
+        <p class="soft small" id="chartText" role="status"></p>
+        <div id="chart"></div>
       </section>
       <section class="card" aria-label="MVP titles">
         <h2>MVP titles</h2>
@@ -307,6 +333,14 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 <dialog id="ask" aria-labelledby="askText">
   <p id="askText"></p>
   <div class="end"><button id="askNo">Cancel</button><button class="primary" id="askYes"></button></div>
+</dialog>
+
+<dialog id="goalBox" aria-labelledby="goalText" tabindex="-1">
+  <p id="goalText"></p>
+  <p class="soft small">Percent of shots made. Leave a box empty for no goal.</p>
+  <div class="goalin" id="goalIn"></div>
+  <p class="small" id="goalNote" role="status"></p>
+  <div class="end"><button id="goalNo">Cancel</button><button class="primary" id="goalYes">Save goals</button></div>
 </dialog>
 
 <dialog id="move" aria-labelledby="moveText">
@@ -783,6 +817,8 @@ const BADGES = [
   {id:'ft20', name:'Absolute Zero', how:'Make 20 free throws in a row', color:'#0f2f66', check:r => freeThrows(r, 20)},
   {id:'hot', name:'Hot Hand', how:'Make 40 or more in a 2P round', color:'#5a1420', check:r => goodRounds(r, '2p', 40)},
   {id:'sniper', name:'Sniper', how:'Make 35 or more in a 3P round', color:'#1f6b41', check:r => goodRounds(r, '3p', 35)},
+  {id:'nocold', name:'No Cold Spots', how:'Make 7 or more from every spot in a 2P or 3P round', color:'#0f7a72', check:rounds => rounds.filter(r => typeOf(r) !== 'ft' && Math.min(...r.made) >= 7)
+    .map(r => ({at:r.at, note:`${TYPES[typeOf(r)].name} ${sum(r.made)}/50`}))},
   {id:'best', name:'New Best', how:'Beat your best 2P or 3P round', color:'#c4541b', check:rounds => ['2p', '3p'].flatMap(t => {
     let best = null; const out = [];
     for (const r of ofType(rounds, t)) {
@@ -823,6 +859,7 @@ const ICONS = {
   deep:['..wwwwwww..','..wwwwwww..','.......ww..','.......ww..','...wwwww...','...wwwww...','.......ww..','.......ww..','..wwwwwww..','..wwwwwww..'],
   ice:['.....w.....','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','..w.www.w..','wwwwwwwwwww','..w.www.w..','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','.....w.....'],
   hot:['.....o.....','....oo.....','....ooo....','..o.oooo...','..oooyoo.o.','.ooooyyooo.','.oooyyyooo.','.ooyywyyoo.','.ooyywwyoo.','..oyywwyo..','...ooooo...'],
+  nocold:['...........','....yyy....','....yyy....','.yyy...yyy.','.yyy...yyy.','...........','...........','yyy.....yyy','yyy.....yyy'],
   best:['.....w.....','....www....','...wwwww...','..wwwwwww..','.wwwwwwwww.','....www....','....www....','....www....','...........','....www....','....www....'],
   ft15:['...........','.ww..wwwww.','www..ww....','.ww..ww....','.ww..wwww..','.ww.....ww.','.ww.....ww.','.ww..ww.ww.','.ww...www..'],
   ft20:['...........','.www...www.','ww.ww.ww.ww','...ww.ww.ww','..ww..ww.ww','.ww...ww.ww','ww....ww.ww','ww....ww.ww','wwwww..www.']
@@ -926,6 +963,7 @@ function renderStats(player){
   $('statsAv').replaceChildren(drawAvatar(player.avatar));
   $('statsName').textContent = player.name;
   if (!VIEW) renderLink();
+  renderGoals(player, rounds);
   $('noStats').hidden = rounds.length > 0;
   $('statsBody').hidden = !rounds.length;
   if (!rounds.length) return;
@@ -948,6 +986,7 @@ function renderStats(player){
     fillSpot(g, Math.round(share * 100) + '%', share);
   });
   $('statsCourt').replaceChildren(svg);
+  renderChart(player, shown);
   renderBadges(rounds);
 
   const days = [...new Set(rounds.map(dayOf))];
@@ -962,6 +1001,89 @@ function renderStats(player){
     for (const t in TYPES) if (ofType(list, t).length) box.append(el('h3', TYPES[t].name), roundTable(ofType(list, t), t));
     return box;
   }));
+}
+
+/* Goals: a percentage per shot type, compared with the last rounds. Kept on the player as goals:{'2p':45}. */
+const RECENT = 5;
+const goalsOf = p => Object.fromEntries(Object.keys(TYPES).filter(t => p.goals && Number.isInteger(p.goals[t]) && p.goals[t] > 0 && p.goals[t] <= 100).map(t => [t, p.goals[t]]));
+function renderGoals(player, rounds){
+  const goals = goalsOf(player), set = Object.keys(goals);
+  $('goalCard').hidden = VIEW && !set.length;
+  $('setGoals').textContent = set.length ? 'Change goals' : 'Set goals';
+  $('goals').replaceChildren(...(set.length ? set.map(t => {
+    const last = ofType(rounds, t).slice(0, RECENT), share = last.length ? madeIn(last) / shotsIn(last) * 100 : 0, done = last.length > 0 && share >= goals[t];
+    const box = el('div'), row = el('div', null, 'row'), bar = el('div', null, 'bar'), fill = el('i');
+    row.append(el('b', `${TYPES[t].name} goal: ${goals[t]}%`), el('span', done ? 'Goal reached!' : ''));
+    fill.style.width = Math.min(100, share / goals[t] * 100) + '%'; bar.append(fill); bar.setAttribute('aria-hidden', 'true');
+    // one decimal just below the goal, so 39.6% does not read as a reached 40%
+    const now = !done && Math.round(share) >= goals[t] ? (Math.floor(share * 10) / 10) + '%' : Math.round(share) + '%';
+    box.append(row, bar, el('p', !last.length ? 'No rounds yet' : (last.length > 1 ? `Last ${last.length} rounds: ` : 'Last round: ') + now, 'soft small'));
+    return box;
+  }) : [el('p', `Set a target for ${player.name}. It also shows on the player's page.`, 'soft')]));
+}
+$('goalIn').append(...Object.keys(TYPES).map(t => {
+  const l = el('label', TYPES[t].name), i = el('input');
+  i.inputMode = 'numeric'; i.maxLength = 3; i.autocomplete = 'off'; i.dataset.goal = t; i.placeholder = '%'; i.oninput = () => { $('goalNote').textContent = ''; }; l.append(i);
+  return l;
+}));
+$('setGoals').onclick = () => {
+  const p = db.players.find(x => x.id === current), goals = goalsOf(p), boxes = [...$('goalIn').querySelectorAll('input')];
+  $('goalText').textContent = 'Goals for ' + p.name; $('goalNote').textContent = '';
+  boxes.forEach(i => { i.value = goals[i.dataset.goal] || ''; });
+  $('goalNo').onclick = () => $('goalBox').close();
+  $('goalYes').onclick = async () => {
+    const next = {};
+    for (const i of boxes) {
+      const v = i.value.trim().replace(/\s*%$/, ''); if (!v) continue;
+      if (!/^\d+$/.test(v) || +v < 1 || +v > 100) { $('goalNote').textContent = 'Type a whole number from 1 to 100.'; i.focus(); return; }
+      next[i.dataset.goal] = +v;
+    }
+    await commit({...db, players:db.players.map(x => { if (x.id !== p.id) return x; const {goals:old, ...rest} = x; return Object.keys(next).length ? {...rest, goals:next} : rest; })});
+    $('goalBox').close(); render();
+  };
+  $('goalBox').showModal(); $('goalBox').focus();
+};
+
+/* Progress chart: one point per training day, evenly spaced, for the shot type picked above. */
+const CHART_DAYS = 30;
+function renderChart(player, shown){
+  const name = TYPES[statsType].name, goal = goalsOf(player)[statsType], byDay = new Map();
+  for (const r of [...shown].reverse()) { const k = dayOf(r); byDay.set(k, [...(byDay.get(k) || []), r]); }
+  const all = [...byDay.values()].map(l => ({at:l[0].at, made:madeIn(l), shots:shotsIn(l), v:madeIn(l) / shotsIn(l) * 100})), pts = all.slice(-CHART_DAYS);
+  const say1 = p => `${new Date(p.at).toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'})}: ${Math.round(p.v)}% (${p.made}/${p.shots})`;
+  $('chartTitle').textContent = name + ' progress';
+  if (pts.length < 2) { $('chart').replaceChildren(); $('chartText').textContent = `The chart appears after a second day with a ${name} round.`; return; }
+  const vals = [...pts.map(p => p.v), ...(goal ? [goal] : [])];
+  let lo = Math.floor(Math.min(...vals) / 20) * 20, hi = Math.ceil(Math.max(...vals) / 20) * 20;
+  if (hi - lo < 40) { hi = Math.min(100, lo + 40); lo = Math.max(0, hi - 40); }
+  const W = 340, H = 190, L = 46, Rt = 10, T = 14, B = 28, last = pts.length - 1;
+  const x = i => L + 8 + i * (W - L - Rt - 16) / last, y = v => T + (hi - v) * (H - T - B) / (hi - lo), f = n => n.toFixed(1);
+  let art = '';
+  for (let v = lo; v <= hi; v += 20) art += `<line class="grid" x1="${L}" x2="${W - Rt}" y1="${f(y(v))}" y2="${f(y(v))}"/><text x="${L - 6}" y="${f(y(v) + 5)}" text-anchor="end">${v}%</text>`;
+  if (goal) art += `<line class="goal" x1="${L}" x2="${W - Rt}" y1="${f(y(goal))}" y2="${f(y(goal))}"/>`;
+  art += `<line class="cross" y1="${T}" y2="${H - B}"/><path class="line" d="M${pts.map((p, i) => f(x(i)) + ' ' + f(y(p.v))).join('L')}"/>`;
+  if (pts.length <= 15) art += pts.map((p, i) => `<circle class="dot" cx="${f(x(i))}" cy="${f(y(p.v))}" r="5"/>`).join('');
+  art += `<circle class="dot pick" r="7"/>`;
+  if (goal) {                              // on the side of the dashed line, and the end of it, with fewer points in the way
+    const near = (i, dy) => pts.filter((p, k) => Math.abs(x(k) - i) < 50 && Math.abs(y(p.v) - y(goal) - dy) < 16).length;
+    const spots = [[L + 40, -12], [W - Rt - 40, -12], [L + 40, 12], [W - Rt - 40, 12]].filter(([, dy]) => y(goal) + dy > T && y(goal) + dy < H - B - 4);
+    const [gx, dy] = spots.sort((a, b) => near(...a) - near(...b))[0];
+    art += `<text class="goalname" x="${gx}" y="${f(y(goal) + dy + 5)}" text-anchor="middle">Goal ${goal}%</text>`;
+  }
+  art += `<text x="${L}" y="${H - 6}">${shortDate(pts[0].at)}</text><text x="${W - Rt}" y="${H - 6}" text-anchor="end">${shortDate(pts[last].at)}</text>`;
+  const svg = svgBox(`0 0 ${W} ${H}`, art); let at = last;
+  const pick = i => {
+    at = Math.max(0, Math.min(last, i));
+    const c = svg.querySelector('.cross'), d = svg.querySelector('.pick');
+    c.setAttribute('x1', f(x(at))); c.setAttribute('x2', f(x(at))); d.setAttribute('cx', f(x(at))); d.setAttribute('cy', f(y(pts[at].v)));
+    $('chartText').textContent = say1(pts[at]);
+  };
+  const point = e => { const r = svg.getBoundingClientRect(); pick(Math.round(((e.clientX - r.left) / r.width * W - x(0)) / (x(1) - x(0)))); };
+  svg.onpointerdown = svg.onpointermove = point;
+  svg.onkeydown = e => { const step = {ArrowLeft:-1, ArrowRight:1}[e.key]; if (step) { e.preventDefault(); pick(at + step); } };
+  svg.removeAttribute('aria-hidden'); svg.setAttribute('role', 'img'); svg.setAttribute('tabindex', '0');
+  svg.setAttribute('aria-label', `${name} percentage per training day, from ${Math.round(pts[0].v)}% to ${Math.round(pts[last].v)}%. Use the left and right arrow keys. The same numbers are under Sessions by day.`);
+  $('chart').replaceChildren(svg); pick(last);
 }
 
 function roundTable(list, t){
@@ -1090,7 +1212,7 @@ $('delPlayer').onclick = async () => {
 };
 
 $('save').onclick = async () => {
-  $('save').disabled = true;           // no double saves while the ESP32 answers
+  $('save').disabled = true;           // no double saves while this one is stored
   const player = current, key = draftKey();
   const round = {id:newId(), player, game:'shooting', type, at:Date.now(), made:[...draft()]};
   if (type === 'ft') round.shots = ftShots(ftSets());
@@ -1121,7 +1243,7 @@ function readBackup(text){
     return out;
   };
   const players = b.players.filter(p => p && typeof p.id === 'string' && p.id && typeof p.name === 'string' && p.name.trim())
-    .map(p => ({id:p.id, name:p.name.trim().slice(0, 24), ...(p.avatar ? {avatar:cleanLook(p.avatar)} : {})}));
+    .map(p => ({id:p.id, name:p.name.trim().slice(0, 24), ...(p.avatar ? {avatar:cleanLook(p.avatar)} : {}), ...(Object.keys(goalsOf(p)).length ? {goals:goalsOf(p)} : {})}));
   const sessions = b.sessions.filter(r => {
     if (!r || typeof r.id !== 'string' || r.game !== 'shooting' || !Number.isFinite(r.at) || !Array.isArray(r.made)) return false;
     const type = typeOf(r), ft = type === 'ft';
@@ -1234,7 +1356,7 @@ function hash(text){                    // short fingerprint, to see whether som
 }
 const sameOrder = c => JSON.stringify(Object.keys(COURT).map(k => fullCourt(c)[k]));
 const core = (p, rounds) => { const a = fullLook(p.avatar);
-  return hash(JSON.stringify([p.name, Object.keys(AVATAR).map(k => a[k]), rounds.map(r => [r.id, typeOf(r), r.at, r.made, r.shots || 0]).sort((x, y) => x[0] < y[0] ? -1 : 1)])); };
+  return hash(JSON.stringify([p.name, Object.keys(AVATAR).map(k => a[k]), rounds.map(r => [r.id, typeOf(r), r.at, r.made, r.shots || 0]).sort((x, y) => x[0] < y[0] ? -1 : 1), ...(Object.keys(goalsOf(p)).length ? [goalsOf(p)] : [])])); };
 const ownRounds = (state, id) => state.sessions.filter(r => r.player === id);
 
 // Firestore wraps every value in its type.
@@ -1249,7 +1371,7 @@ async function put(code, data, currentDocument){      // currentDocument: only w
 function readDoc(d){
   const f = unpack(d), out = {code:d.name.split('/').pop(), id:f.player, time:f.time || 0, stamp:d.updateTime, gone:!!f.gone, removed:!!f.removed};
   if (out.gone) return out;
-  const data = JSON.parse(f.data), b = readBackup(JSON.stringify({players:[{id:f.player, name:f.name, avatar:data.avatar || {}}], sessions:data.sessions, court:data.court}));
+  const data = JSON.parse(f.data), b = readBackup(JSON.stringify({players:[{id:f.player, name:f.name, avatar:data.avatar || {}, goals:data.goals}], sessions:data.sessions, court:data.court}));
   if (!b.players.length) throw new Error('unreadable');
   return {...out, player:b.players[0], sessions:b.sessions.filter(r => r.player === f.player), court:b.court, top:JSON.parse(f.top || '{}')};
 }
@@ -1332,7 +1454,7 @@ async function syncOnce(){
     const p = db.players.find(x => x.id === id); if (!p) continue;
     const doc = db.cloud.docs[id] || {code:newCode()}, rounds = ownRounds(db, id), best = mvps(db.sessions), top = {};
     for (const t in best) top[t] = {name:best[t].name, score:best[t].score, mine:best[t].player === id};
-    const data = JSON.stringify({avatar:fullLook(p.avatar), sessions:rounds, court:fullCourt(db.court)}), mark = core(p, rounds);
+    const data = JSON.stringify({avatar:fullLook(p.avatar), goals:goalsOf(p), sessions:rounds, court:fullCourt(db.court)}), mark = core(p, rounds);
     const pub = hash(mark + JSON.stringify(top) + sameOrder(db.court));
     if (doc.pub === pub && stamps.has(doc.code)) continue;
     const stamp = stamps.get(doc.code);

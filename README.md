@@ -11,6 +11,7 @@ Open `index.html` in a browser. It needs no build step and no internet.
 - Players with editable pixel-art avatars
 - Shooting game: 2P (5 spots), 3P (5 spots) and free throws, 10 shots per spot
 - Stats page per player, by day and by spot
+- Progress chart by training day, and goals per shot type
 - Badges for achievements, which can be earned many times
 - MVP titles for the best 2P, 3P and free throw round among all players
 - Editable court floor: patterns and colors
