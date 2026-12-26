@@ -78,6 +78,25 @@ main{display:grid;gap:16px}
 #statsCourt svg{display:block;width:100%;border-radius:10px}
 #statsCourt .spot{cursor:default}
 #statsCourt .spot text{font-size:80px}
+.medal{display:block;width:46px;height:46px;image-rendering:pixelated}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.badges button{position:relative;display:grid;justify-items:center;align-content:start;gap:4px;padding:8px 2px 6px;font-size:1.1667rem;line-height:.95}
+.badges button.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.badges .none .medal{filter:grayscale(1);opacity:.3}
+.badges .none span{color:var(--soft)}
+.count{position:absolute;top:3px;right:3px;padding:2px 5px;border-radius:4px;background:var(--accent);color:var(--on-accent);font-weight:400}
+#badgeInfo{min-height:2.2em}
+#won{width:min(340px,calc(100vw - 24px));padding:20px;text-align:center}
+#won .save{width:100%}
+#wonList{display:grid;gap:14px;margin:16px 0;max-height:55vh;overflow:auto}
+#wonList>div{display:grid;grid-template-columns:69px 1fr;gap:2px 12px;align-items:center;text-align:left}
+#wonList .medal{width:69px;height:69px;grid-row:span 2}
+#wonList b{font-size:1.5rem;font-weight:400;align-self:end;line-height:1}
+#wonList span{align-self:start}
+@media(prefers-reduced-motion:no-preference){
+  #won[open] .medal{animation:pop .45s steps(5) both}
+  @keyframes pop{from{transform:scale(0)}70%{transform:scale(1.25)}to{transform:scale(1)}}
+}
 details{border-top:1px solid var(--line)}
 summary{cursor:pointer;padding:10px 0;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}
 summary b{flex:1 0 100%}
@@ -198,11 +217,18 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
     <div class="who"><button id="back">Back</button><div id="statsAv"></div><h2 id="statsName"></h2></div>
     <p class="soft" id="noStats">No rounds saved yet. Go back, fill in every spot and save the round.</p>
     <div class="statgrid" id="statsBody">
+      <div class="page">
       <section class="card" aria-label="All sessions">
         <h2>All sessions</h2>
         <div class="tiles" id="tiles"></div>
         <div id="statsCourt"></div>
       </section>
+      <section class="card" aria-label="Badges">
+        <h2 id="badgeTitle"></h2>
+        <div class="badges" id="badges"></div>
+        <p class="soft small" id="badgeInfo" role="status"></p>
+      </section>
+      </div>
       <section class="card" aria-label="Sessions by day"><h2>Sessions by day</h2><div id="days"></div></section>
     </div>
   </div>
@@ -211,6 +237,12 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 <dialog id="ask" aria-labelledby="askText">
   <p id="askText"></p>
   <div class="end"><button id="askNo">Cancel</button><button class="primary" id="askYes"></button></div>
+</dialog>
+
+<dialog id="won" aria-labelledby="wonTitle">
+  <h2 id="wonTitle"></h2>
+  <div id="wonList"></div>
+  <button class="primary save" id="wonOk">Nice!</button>
 </dialog>
 
 <dialog class="ed" id="editor" aria-labelledby="edName">
@@ -638,6 +670,123 @@ const summary = rounds => Object.keys(TYPES).map(t => [t, ofType(rounds, t)]).fi
   .map(([t, r]) => `${TYPES[t].name} ${madeIn(r)}/${shotsIn(r)} (${pct(madeIn(r), shotsIn(r))})`);
 const dayOf = r => new Date(r.at).toDateString();
 
+/* ---------- Badges: worked out from the saved rounds, so nothing extra is stored ----------
+   check() gets one player's rounds, oldest first, and returns one {at, note} for each time the badge was earned. */
+const perfectSpots = (rounds, t) => rounds.filter(r => typeOf(r) === t).flatMap(r =>
+  r.made.flatMap((n, i) => n === SHOTS ? [{at:r.at, note:TYPES[t].spots[i].name}] : []));
+const goodRounds = (rounds, t, min) => rounds.filter(r => typeOf(r) === t && sum(r.made) >= min).map(r => ({at:r.at, note:TYPES[t].name + ' ' + sum(r.made) + '/50'}));
+const BADGES = [
+  {id:'bullseye', name:'Bullseye', how:'Make 10/10 from a 2P spot', color:'#1f4fa8', check:r => perfectSpots(r, '2p')},
+  {id:'deep', name:'Deep Range', how:'Make 10/10 from a 3P spot', color:'#5b2d8e', check:r => perfectSpots(r, '3p')},
+  {id:'ice', name:'Ice Cold', how:'Make 10/10 free throws', color:'#2b8fc4', check:r => perfectSpots(r, 'ft')},
+  {id:'hot', name:'Hot Hand', how:'Make 40 or more in a 2P round', color:'#5a1420', check:r => goodRounds(r, '2p', 40)},
+  {id:'sniper', name:'Sniper', how:'Make 35 or more in a 3P round', color:'#1f6b41', check:r => goodRounds(r, '3p', 35)},
+  {id:'perfect', name:'Perfect Round', how:'Make 50/50 in a 2P or 3P round', color:'#8c1d6b', check:r => [...goodRounds(r, '2p', 50), ...goodRounds(r, '3p', 50)]},
+  {id:'best', name:'New Best', how:'Beat your best 2P or 3P round', color:'#c4541b', check:rounds => ['2p', '3p'].flatMap(t => {
+    let best = null; const out = [];
+    for (const r of ofType(rounds, t)) {
+      const n = sum(r.made);
+      if (best !== null && n > best) out.push({at:r.at, note:`${TYPES[t].name} ${n}/50`});
+      best = Math.max(best || 0, n);
+    }
+    return out;
+  })},
+  {id:'all', name:'All-Rounder', how:'Save 2P, 3P and FT rounds on the same day', color:'#17254d', check:rounds => {
+    const seen = {}, out = [];
+    for (const r of rounds) {
+      const d = seen[dayOf(r)] || (seen[dayOf(r)] = new Set()), before = d.size;
+      d.add(typeOf(r));
+      if (before === 2 && d.size === 3) out.push({at:r.at, note:'2P, 3P and FT'});
+    }
+    return out;
+  }},
+  {id:'hundred', name:'100 Club', how:'Every 100 shots made', color:'#12777c', check:rounds => {
+    let total = 0; const out = [];
+    for (const r of rounds) {
+      const next = total + sum(r.made);
+      for (let n = Math.floor(total / 100) + 1; n * 100 <= next; n++) out.push({at:r.at, note:n * 100 + ' shots made'});
+      total = next;
+    }
+    return out;
+  }},
+  {id:'streak', name:'On a Roll', how:'Train 3 days in a row', color:'#3c4650', check:rounds => {
+    let last = null, run = 0; const out = [];
+    for (const r of rounds) {
+      const d = new Date(r.at), day = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
+      if (day === last) continue;
+      run = last !== null && day === last + 1 ? run + 1 : 1; last = day;
+      if (run % 3 === 0) out.push({at:r.at, note:run + ' days in a row'});
+    }
+    return out;
+  }}
+];
+const earned = rounds => { const old = [...rounds].sort((a, b) => a.at - b.at); return BADGES.map(b => b.check(old)); };
+
+// 11x11 icons: w white, y yellow, o orange, r red, b blue
+const ICONS = {
+  bullseye:(d) => d < 1.3 ? 'r' : d < 2.6 ? 'w' : d < 4 ? 'r' : d < 5.6 ? 'w' : '',
+  sniper:(d, x, y) => d < .5 ? 'r' : d > 3 && d < 4.3 ? 'w' : (x === 0 || y === 0) && d > 1.5 ? 'w' : '',
+  deep:['..wwwwwww..','..wwwwwww..','.......ww..','.......ww..','...wwwww...','...wwwww...','.......ww..','.......ww..','..wwwwwww..','..wwwwwww..'],
+  ice:['.....w.....','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','..w.www.w..','wwwwwwwwwww','..w.www.w..','.w.w.w.w.w.','..w.www.w..','.w.w.w.w.w.','.....w.....'],
+  hot:['.....o.....','....oo.....','....ooo....','..o.oooo...','..oooyoo.o.','.ooooyyooo.','.oooyyyooo.','.ooyywyyoo.','.ooyywwyoo.','..oyywwyo..','...ooooo...'],
+  perfect:['...........','.....y.....','.y..yyy..y.','.yy.yyy.yy.','.yyyyyyyyy.','.yyyyyyyyy.','.yryybyyry.','.yyyyyyyyy.','...........','.yyyyyyyyy.'],
+  best:['.....w.....','....www....','...wwwww...','..wwwwwww..','.wwwwwwwww.','....www....','....www....','....www....','...........','....www....','....www....'],
+  all:['.....y.....','.....y.....','....yyy....','yyyyyyyyyyy','.yyyyyyyyy.','..yyyyyyy..','..yyyyyyy..','.yyyy.yyyy.','.yy.....yy.','.y.......y.'],
+  hundred:['...........','...........','ww.www.www.','.w.w.w.w.w.','.w.w.w.w.w.','.w.w.w.w.w.','.w.w.w.w.w.','.w.w.w.w.w.','.w.www.www.'],
+  streak:['......yyy..','.....yyy...','....yyy....','...yyy.....','..yyyyyyy..','.....yyy...','....yyy....','...yyy.....','..yyy......','..yy.......','..y........']
+};
+const INK = {w:'#ffffff', y:'#ffd23f', o:'#ff8a1f', r:'#e5323b', b:'#4aa3ff'};
+function drawMedal(b){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 23; cv.className = 'medal'; cv.setAttribute('aria-hidden', 'true');
+  const g = cv.getContext('2d'), icon = ICONS[b.id];
+  for (let y = -11; y <= 11; y++) for (let x = -11; x <= 11; x++) {
+    const d = Math.hypot(x, y); if (d > 11.4) continue;
+    const lit = x + y < -4;
+    let c = d > 10.3 ? '#2a1a0c' : d > 8.2 ? (lit ? '#ffe08a' : x + y > 6 ? '#b8791c' : '#e9ac34') : d > 7.4 ? darker(b.color, .5) : x + y > 5 ? darker(b.color, .18) : b.color;
+    const k = Math.abs(x) < 6 && Math.abs(y) < 6 && (typeof icon === 'function' ? icon(d, x, y) : (icon[y + 5] || '')[x + 5]);
+    if (INK[k]) c = INK[k];
+    g.fillStyle = c; g.fillRect(x + 11, y + 11, 1, 1);
+  }
+  return cv;
+}
+const shortDate = at => new Date(at).toLocaleDateString([], {day:'numeric', month:'short'});
+
+let badgeShown = null;
+function renderBadges(rounds){
+  const got = earned(rounds), total = got.reduce((t, g) => t + g.length, 0);
+  $('badgeTitle').textContent = 'Badges: ' + total;
+  $('badges').replaceChildren(...BADGES.map((b, i) => {
+    const n = got[i].length, btn = el('button', null, (n ? '' : 'none') + (badgeShown === b.id ? ' sel' : ''));
+    btn.append(drawMedal(b), el('span', b.name));
+    if (n) btn.append(el('span', '×' + n, 'count'));
+    btn.dataset.k = b.id; btn.setAttribute('aria-pressed', badgeShown === b.id);
+    btn.setAttribute('aria-label', `${b.name}, earned ${n} time${n === 1 ? '' : 's'}`);
+    btn.onclick = () => { badgeShown = b.id; renderBadges(rounds); refocus($('badges'), b.id); };
+    return btn;
+  }));
+  const i = BADGES.findIndex(b => b.id === badgeShown);
+  if (i < 0) { $('badgeInfo').textContent = 'Tap a badge to see how to earn it.'; return; }
+  const list = [...got[i]].sort((a, b) => b.at - a.at), more = list.length - 4;
+  $('badgeInfo').textContent = BADGES[i].how + '. ' + (list.length
+    ? 'Earned: ' + list.slice(0, 4).map(e => `${e.note} (${shortDate(e.at)})`).join(', ') + (more > 0 ? ` and ${more} more.` : '.')
+    : 'Not earned yet.');
+}
+
+// After saving a round: show the badges it earned.
+function celebrate(before, after, name){
+  const was = earned(before), now = earned(after);
+  const fresh = BADGES.map((b, i) => [b, now[i].length - was[i].length]).filter(x => x[1] > 0);
+  if (!fresh.length) return;
+  const count = fresh.reduce((t, x) => t + x[1], 0);
+  $('wonTitle').textContent = `${name} earned ${count > 1 ? count + ' badges' : 'a badge'}!`;
+  $('wonList').replaceChildren(...fresh.map(([b, n]) => {
+    const d = el('div'); d.append(drawMedal(b), el('b', b.name + (n > 1 ? ' ×' + n : '')), el('span', b.how, 'soft small'));
+    return d;
+  }));
+  $('won').showModal();
+}
+$('wonOk').onclick = () => $('won').close();
+
 function renderShooting(player){
   const d = draft(), spots = TYPES[type].spots, left = d.filter(n => n === null).length;
   [...$('types').children].forEach(b => { const on = b.dataset.t === type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -689,6 +838,7 @@ function renderStats(player){
     fillSpot(g, Math.round(share * 100) + '%', share);
   });
   $('statsCourt').replaceChildren(svg);
+  renderBadges(rounds);
 
   const days = [...new Set(rounds.map(dayOf))];
   if (!openDays) openDays = new Set([days[0]]);
@@ -730,7 +880,7 @@ function roundTable(list, t){
 
 /* The phone's back button returns from the stats page. */
 function openStats(){
-  page = 'stats'; statsType = null; openDays = null; say();
+  page = 'stats'; statsType = null; openDays = null; badgeShown = null; say();
   try { history.pushState({page, player:current}, ''); } catch (e) {}
   render(); scrollTo(0, 0);
 }
@@ -805,11 +955,14 @@ $('save').onclick = async () => {
   $('save').disabled = true;           // no double saves while the ESP32 answers
   const player = current, key = draftKey();
   const round = {id:newId(), player, game:'shooting', type, at:Date.now(), made:[...draft()]};
-  if (await commit({...db, sessions:[...db.sessions, round]})) {
+  const before = roundsOf(player);
+  const saved = await commit({...db, sessions:[...db.sessions, round]});
+  if (saved) {
     delete drafts[key]; keepDrafts();
     if (draftKey() === key) spot = 0;
   }
   render();
+  if (saved) celebrate(before, roundsOf(player), db.players.find(p => p.id === player).name);
 };
 
 /* ---------- Avatar editor ---------- */
