@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Basketball Training</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#eef1f2; --card:#fff; --ink:#14252b; --soft:#56686e; --line:#cfd8da;
+  --accent:#b8431b; --on-accent:#fff;
+  --sun:#f6e3b8;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1a1e; --card:#18272c; --ink:#e9eff0; --soft:#9db0b5; --line:#30444b;
+  --accent:#f08a5d; --on-accent:#23100a;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.3125rem/1.2 Pixel,PixelMore,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main,header{max-width:1120px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;padding-bottom:0}
+h1{font-size:1.75rem;font-weight:400;margin:0}
+h2{font-size:1.5rem;font-weight:400;margin:0}
+p{margin:0}
+.soft{color:var(--soft)}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.on,.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+nav,.players,.addrow{display:flex;flex-wrap:wrap;gap:8px}
+.players button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;align-content:start;min-width:0}
+main{display:grid;gap:16px}
+.addrow input{flex:1 1 160px;max-width:320px;min-width:0;min-height:44px;border:1px solid var(--soft);border-radius:8px;padding:0 12px;background:var(--bg)}
+.game{display:grid;gap:16px}
+@media(min-width:820px){.game{grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr)}}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.link{border:0;background:none;color:var(--soft);text-decoration:underline;padding:0 4px}
+
+.court{display:block;width:100%;height:auto;border-radius:12px}
+.lines{fill:none;stroke-width:7}
+.spot{cursor:pointer;outline:none}
+.spot .disc{fill:#102a30}
+.spot .track{fill:none;stroke:#54727a;stroke-width:16}
+.spot .bar{fill:none;stroke:#ffc857;stroke-width:16}
+.spot text{fill:#fff;font-size:118px;text-anchor:middle;dominant-baseline:central}
+.spot .halo{fill:none;stroke:none;stroke-width:10}
+.spot .halo2{fill:none;stroke:none;stroke-width:6}
+.spot.sel .halo{stroke:#fff}
+.spot.sel .halo2,.spot:focus-visible .halo2{stroke:#102a30}
+.spot:focus-visible .halo{stroke:#fff;stroke-dasharray:24 14}
+
+.pad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.pad button{min-height:42px;font-size:1.75rem;line-height:1;font-weight:600;padding:0;font-variant-numeric:tabular-nums}
+.total{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:1.5rem}
+.total b{font-size:2.333rem;line-height:1}
+.small{font-size:1.1667rem;line-height:1.1}
+.save{min-height:46px}
+.page{display:grid;gap:16px;min-width:0}
+.tools{display:flex;gap:8px;align-items:center}
+.tools .link{margin-left:auto}
+.seg{display:flex}
+.seg button{border-radius:0;min-width:64px;margin-left:-1px}
+.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+.seg button:last-child{border-radius:0 8px 8px 0}
+.modes{grid-column:1/-1}
+.who{display:flex;align-items:center;gap:12px}
+.who h2{font-size:1.75rem;overflow-wrap:anywhere;min-width:0}
+.who .av{background:var(--sun);border-radius:6px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tiles button{display:grid;justify-items:center;padding:8px 4px;line-height:1.25;font-variant-numeric:tabular-nums}
+.tiles b{font-size:2.333rem;line-height:1}
+.tiles span{font-size:1.1667rem;line-height:1.1}
+#statsCourt svg{display:block;width:100%;border-radius:10px}
+#statsCourt .spot{cursor:default}
+#statsCourt .spot text{font-size:80px}
+details{border-top:1px solid var(--line)}
+summary{cursor:pointer;padding:10px 0;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline}
+summary b{flex:1 0 100%}
+summary b::before{content:'+';display:inline-block;width:1.1em;color:var(--accent)}
+details[open] summary b::before{content:'−'}
+summary span{font-size:1.1667rem;font-variant-numeric:tabular-nums}
+details h3{font-weight:400;font-size:1.3125rem;margin:4px 0 2px}
+details .scroll{margin-bottom:12px}
+@media(min-width:900px){.statgrid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+@media(max-width:899px){.statgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}}
+#days,details{min-width:0}
+/* one row of players: swipe, drag or wheel to scroll, no scrollbar */
+.players{flex-wrap:nowrap;overflow-x:auto;padding:4px;margin:-4px;scrollbar-width:none;user-select:none;-webkit-user-select:none}
+.players::-webkit-scrollbar{display:none}
+.players button{flex:none}
+.players button:last-child{align-content:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:3px 5px;text-align:right;font-size:1.1667rem;line-height:1.1;border-bottom:1px solid var(--line)}
+th{font-weight:400;font-size:1.1667rem;line-height:.95;color:var(--soft);white-space:normal;vertical-align:bottom}
+td .link{min-height:30px;min-width:32px;padding:0;text-decoration:none;font-size:1.75rem}
+td:last-child{padding:0;width:32px}
+th:first-child,td:first-child{text-align:left}
+tr.avg td{font-weight:600;background:var(--bg)}
+#msg{color:var(--accent);font-weight:600}
+
+.av{display:block;width:48px;height:62px;image-rendering:pixelated;flex:none}
+.players button{display:grid;justify-items:center;padding:8px 8px 6px;min-width:84px;max-width:130px;gap:4px}
+.players .av{width:72px;height:93px;background:var(--sun);border-radius:6px}
+.players span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:12px;padding:0;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0009}
+#ask{width:min(380px,calc(100vw - 24px));padding:20px}
+.end{display:flex;justify-content:flex-end;gap:8px}
+#ask .end{margin-top:20px}
+.ed[open]{display:flex;flex-direction:column;overflow:hidden}
+.top{display:flex;gap:16px;align-items:center;padding:16px;border-bottom:1px solid var(--line)}
+.top .av{width:144px;height:186px;background:var(--sun);border-radius:8px}
+.top>div:last-child{display:grid;gap:12px;min-width:0}
+.top h2{overflow-wrap:anywhere}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.opts{overflow:auto;padding:16px;display:grid;gap:18px;flex:1 1 380px;align-content:start}
+.ed>.end{padding:12px 16px;border-top:1px solid var(--line)}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+legend{font-weight:600;padding:0;margin-bottom:8px}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.picks button.look{display:grid;justify-items:center;padding:6px 4px;width:80px;font-size:1.1667rem;line-height:1;text-transform:capitalize}
+.picks button.look .av{background:var(--sun);border-radius:4px}
+.picks .sw{width:44px;padding:0;border:2px solid var(--line)}
+.picks .sw.on{box-shadow:0 0 0 2px var(--card),0 0 0 5px var(--accent)}
+.picks input[type=color]{width:64px;height:44px;padding:4px;border:1px solid var(--soft);border-radius:8px;background:var(--card);cursor:pointer}
+#num{width:96px;min-height:48px;font-size:1.75rem;text-align:center;border:1px solid var(--soft);border-radius:8px;background:var(--bg)}
+.top.wide{display:grid;gap:10px;justify-items:center}
+.top.wide h2{justify-self:start}
+#courtPreview{width:min(100%,380px)}
+#courtPreview svg,.picks svg{display:block;width:100%;border-radius:6px}
+.picks button.look.court-pick{width:104px;padding:6px;gap:4px;justify-items:stretch;text-transform:none}
+@media(max-width:819px){
+  header,main{padding:10px}
+  header{padding-bottom:0}
+  main,.page,.game{gap:10px}
+  .card{padding:10px;gap:8px}
+  .tools button,nav button{min-height:36px}
+  h1{font-size:1.5rem}
+  th,td{padding:3px 2px}
+  td:last-child{width:28px}
+  td .link{min-width:28px}
+  th{font-size:1rem;word-spacing:20em}
+}
+</style>
+<!-- Embedded pixel fonts, cut down to the letters needed. Both use the SIL Open Font License 1.1, https://openfontlicense.org
+     Jersey 10: Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
+     Handjet (Greek and Cyrillic): Copyright 2018 The Handjet Project Authors (https://github.com/rosettatype/Handjet/) -->
+<style>
+@font-face{font-family:Pixel;font-weight:100 900;font-display:block;unicode-range:U+0-FF,U+131,U+152-153,U+2000-22FF;src:url(data:font/woff2;base64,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) format('woff2')}
+@font-face{font-family:Pixel;font-weight:100 900;font-display:block;unicode-range:U+100-130,U+132-151,U+154-17F,U+218-21B,U+1E9E;src:url(data:font/woff2;base64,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) format('woff2')}
+@font-face{font-family:PixelMore;font-weight:100 900;font-display:block;size-adjust:104%;unicode-range:U+370-3FF;src:url(data:font/woff2;base64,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) format('woff2')}
+@font-face{font-family:PixelMore;font-weight:100 900;font-display:block;size-adjust:104%;unicode-range:U+400-45F,U+490-491;src:url(data:font/woff2;base64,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) format('woff2')}
+</style>
+</head>
+<body>
+<header>
+  <h1>Basketball Training</h1>
+  <nav id="games" aria-label="Games"></nav>
+</header>
+<main>
+  <p id="msg" role="status" hidden></p>
+  <div class="page" id="home">
+    <section class="card" aria-label="Players">
+      <div class="players" id="players"></div>
+      <form class="addrow" id="addForm" hidden>
+        <input id="name" maxlength="24" placeholder="New player name" aria-label="New player name" autocomplete="off">
+        <button id="add" disabled>Add player</button>
+      </form>
+      <div class="tools" id="tools" hidden>
+        <button id="openStats">Stats</button><button id="editAv">Edit avatar</button><button class="link" id="delPlayer">Remove</button>
+      </div>
+    </section>
+
+    <div class="game" id="shooting" hidden>
+      <div class="row modes"><div class="seg" id="types" role="group" aria-label="Shot type"></div><button class="link" id="editCourt" disabled>Court style</button></div>
+      <!-- FIBA half court, 1 unit = 1 cm. Baseline is at y=900. -->
+      <svg class="court" id="court" role="group" aria-label="Half court with shooting spots">
+        <g id="floor"></g>
+        <g id="spots"></g>
+      </svg>
+      <section class="card entry">
+        <div class="row"><div><h2 id="spotName"></h2><p class="soft small">Shots made out of 10</p></div>
+          <p class="total"><b id="total"></b> <span id="totalPct"></span></p></div>
+        <div class="pad" id="pad"></div>
+        <button class="primary save" id="save"></button>
+        <p class="soft small" id="today"></p>
+      </section>
+    </div>
+  </div>
+
+  <div class="page" id="stats" hidden>
+    <div class="who"><button id="back">Back</button><div id="statsAv"></div><h2 id="statsName"></h2></div>
+    <p class="soft" id="noStats">No rounds saved yet. Go back, fill in every spot and save the round.</p>
+    <div class="statgrid" id="statsBody">
+      <section class="card" aria-label="All sessions">
+        <h2>All sessions</h2>
+        <div class="tiles" id="tiles"></div>
+        <div id="statsCourt"></div>
+      </section>
+      <section class="card" aria-label="Sessions by day"><h2>Sessions by day</h2><div id="days"></div></section>
+    </div>
+  </div>
+</main>
+
+<dialog id="ask" aria-labelledby="askText">
+  <p id="askText"></p>
+  <div class="end"><button id="askNo">Cancel</button><button class="primary" id="askYes"></button></div>
+</dialog>
+
+<dialog class="ed" id="editor" aria-labelledby="edName">
+  <div class="top">
+    <div id="preview"></div>
+    <div><h2 id="edName"></h2><div class="tabs" id="tabs"></div><button id="random">Surprise me</button></div>
+  </div>
+  <div class="opts" id="opts"></div>
+  <div class="end"><button id="edCancel">Cancel</button><button class="primary" id="edSave">Save avatar</button></div>
+</dialog>
+
+<dialog class="ed" id="courtEditor" aria-labelledby="ceName">
+  <div class="top wide">
+    <h2 id="ceName">Court style</h2>
+    <div id="courtPreview"></div>
+  </div>
+  <div class="opts" id="courtOpts"></div>
+  <div class="end"><button id="ceCancel">Cancel</button><button class="primary" id="ceSave">Save court</button></div>
+</dialog>
+
+<script>
+/* ---------- Storage ----------
+   PC testing: data lives in this browser's localStorage.
+   ESP32: replace the two bodies with fetch('/api/data') GET and POST;
+   the rest of the page does not change. */
+const store = {
+  async load(){ return JSON.parse(localStorage.getItem('bball') || 'null'); },
+  async save(data){ localStorage.setItem('bball', JSON.stringify(data)); }
+};
+
+/* ---------- Games: add the next one here, plus an element with the same id ---------- */
+const GAMES = [{id:'shooting', name:'Shooting'}];
+
+const SHOTS = 10;
+// Shot types. view = part of the court shown; x, y in cm on the court.
+const TYPES = {
+  '2p':{name:'2P', view:'0 0 1500 910', spots:[
+    {name:'Left baseline',  short:'LB',  x:320,  y:785},
+    {name:'Left elbow',     short:'LE', x:505,  y:320},
+    {name:'Top',            short:'TOP',     x:750,  y:172},
+    {name:'Right elbow',    short:'RE', x:995,  y:320},
+    {name:'Right baseline', short:'RB',  x:1180, y:785}]},
+  '3p':{name:'3P', view:'0 -150 1500 1060', spots:[
+    {name:'Left corner',    short:'LC', x:114,  y:775},
+    {name:'Left wing',      short:'LW',   x:195,  y:205},
+    {name:'Top',            short:'TOP',      x:750,  y:-34},
+    {name:'Right wing',     short:'RW',   x:1305, y:205},
+    {name:'Right corner',   short:'RC', x:1386, y:775}]},
+  'ft':{name:'FT', view:'0 0 1500 910', spots:[
+    {name:'Free throw line', short:'Line', x:750, y:320}]}
+};
+const typeOf = round => TYPES[round.type] ? round.type : '2p';   // rounds saved before 3P and FT existed are 2P
+
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const sum = a => a.reduce((t, n) => t + (n || 0), 0);
+const blank = () => TYPES[type].spots.map(() => null);
+const pct = (made, shots) => shots ? Math.round(100 * made / shots) + '%' : '–';
+
+/* ---------- Pixel avatars: drawn by code on a 48x62 grid, no image files ---------- */
+const AW = 48, AH = 62, MID = 23.5, EYE = 22;   // EYE: widest row of the head
+const AVATAR = {skin:'#c98b5e', shape:'oval', eyes:'#5a3a22', mouth:'smile', beard:'none',
+  hair:'short', hairColor:'#2a1c18', extra:'none', jersey:'#1f4fa8', trim:'#ffffff', number:'7'};
+const LOOKS = {
+  shape:['oval','round','square','slim'],
+  mouth:['smile','grin','calm','smirk','focused'],
+  beard:['none','stubble','moustache','goatee','full'],
+  hair:['bald','buzz','short','swept','curls','afro','flat top','side part','spiky','mohawk','cornrows'],
+  extra:['none','headband','glasses']
+};
+const COLORS = {
+  skin:['#fbdcc0','#f0c09a','#dda274','#c98b5e','#a56a42','#824d2e','#5f3622','#432619'],
+  eyes:['#5a3a22','#94602c','#7f8f3a','#3f8f58','#3d86c6','#7d93a3'],
+  hairColor:['#17120f','#2a1c18','#55341f','#8a5426','#c0502a','#dcab54','#f0dfae','#9a9a9e','#3a74d8','#d8488f'],
+  jersey:['#1f4fa8','#17254d','#c8202f','#7a1730','#e8641b','#f2b91d','#1f7a45','#12868c','#5b2d8e','#1c1c20','#f2f2ee'],
+  trim:['#ffffff','#1c1c20','#f2b91d','#e8641b','#c8202f','#5cb8ea','#17254d','#b9bec4']
+};
+const DIGITS = [   // 5x7 bitmaps
+  '01110110111101111011110111101101110','00110011100011000110001100011001111',
+  '01110110110001100110011001100011111','11110000110001101110000110001111110',
+  '11011110111101111111000110001100011','11111110001111000011000111101101110',
+  '01110110001111011011110111101101110','11111000110011000110011000110001100',
+  '01110110111101101110110111101101110','01110110111101101111000110001101110'];
+
+const mix = (a, b, t) => '#' + [1, 3, 5].map(i =>
+  Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
+const darker = (c, t) => mix(c, '#1a0b14', t), lighter = (c, t) => mix(c, '#fff2d6', t);
+const contrast = (a, b) => [1, 3, 5].reduce((t, i) => t + Math.abs(parseInt(a.substr(i, 2), 16) - parseInt(b.substr(i, 2), 16)), 0);
+
+// Fill in anything missing, and replace hairstyles that no longer exist.
+const fullLook = saved => {
+  const a = {...AVATAR, ...saved};
+  if (!LOOKS.hair.includes(a.hair)) a.hair = a.hair === 'braids' ? 'cornrows' : 'short';
+  return a;
+};
+
+// Trim and number must stay readable on the jersey.
+const trimFor = a => contrast(a.trim, a.jersey) >= 125 ? a.trim : contrast(a.jersey, '#ffffff') > 300 ? '#ffffff' : '#1c1c20';
+
+function drawAvatar(look){
+  const a = fullLook(look);
+  const cv = document.createElement('canvas'); cv.width = AW; cv.height = AH; cv.className = 'av';
+  cv.setAttribute('aria-hidden', 'true');
+  const g = cv.getContext('2d');
+  const put = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+  // Fill a shape; its border pixels get a dark outline.
+  const layer = (inside, color, edge) => {
+    const m = (x, y) => inside(x - MID, y);
+    for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) if (m(x, y)) {
+      const rim = edge && (!m(x - 1, y) || !m(x + 1, y) || !m(x, y - 1) || (y < AH - 1 && !m(x, y + 1)));
+      const c = rim ? edge : color(x - MID, y, x);
+      if (c) put(x, y, c);
+    }
+  };
+  const row = (y, x1, x2, c) => { for (let x = x1; x <= x2; x++) put(x, y, c); };
+  const both = (y, x1, x2, c) => { row(y, x1, x2, c); row(y, 47 - x2, 47 - x1, c); };
+  const oval = (dx, y, cx, cy, rx, ry) => ((dx - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+
+  /* palettes */
+  const skin = a.skin, s1 = darker(skin, .16), s2 = darker(skin, .32), sLine = darker(skin, .72), hi = lighter(skin, .28);
+  const hair = a.hairColor, h1 = darker(hair, .3), hHi = lighter(hair, .2), hLine = darker(hair, .7);
+  const jer = a.jersey, jLine = darker(jer, .7);
+  const trim = trimFor(a);
+  const dith = (x, y) => ((x + y) & 1 ? .07 : -.07);
+  const skinTone = (dx, y, x) => { const t = dx / 11 + (y - EYE) / 34 + dith(x, y); return t > .98 ? s2 : t > .62 ? s1 : t < -.72 ? hi : skin; };
+
+  /* head outline, optionally grown by n pixels. Jaw: [row, half width] from the eyes down to the chin */
+  const jawline = {
+    oval:  [[22, 11],   [29, 10.3], [33, 8.2],  [36, 5.8], [37, 4.6]],
+    round: [[22, 12],   [29, 11.3], [33, 9.4],  [36, 6.8], [37, 5.4]],
+    square:[[22, 11.5], [32, 11.3], [34, 10.4], [36, 8.4], [37, 7.4]],
+    slim:  [[22, 10.3], [28, 9.4],  [33, 7],    [37, 4.4], [38, 3.4]]
+  }[a.shape];
+  const hw = jawline[0][1];
+  const halfHead = (y, n = 0) => {
+    if (y < EYE) { const t = (EYE - y) / (13.5 + n); return t > 1 ? 0 : (hw + n) * (1 - t ** 2.4) ** (1 / 2.4); }
+    const k = jawline.findIndex(p => p[0] >= y);
+    if (k < 0) return 0;
+    if (k === 0) return hw + n;
+    const [y0, w0] = jawline[k - 1], [y1, w1] = jawline[k];
+    return w0 + (w1 - w0) * (y - y0) / (y1 - y0) + n;
+  };
+  const head = (dx, y, n = 0) => Math.abs(dx) < halfHead(y, n);
+
+  /* body, neck, jersey */
+  const body = (dx, y) => { const d = Math.abs(dx); return d < 22 && y >= 40.5 + Math.max(0, (d - 6) / 16) ** 2.4 * 8; };
+  layer(body, (dx, y, x) => { const t = Math.abs(dx) > 19 ? s1 : skin; return dx > 17 + dith(x, y) * 9 ? s2 : dx < -16 && y < 50 && dx > -19 ? hi : t; }, sLine);
+  const arm = y => 12.5 + Math.max(0, y - 46) * .5;
+  const jersey = (dx, y) => body(dx, y) && Math.abs(dx) < Math.min(16, arm(y)) && !oval(dx, y, 0, 38, 7.5, 6.5);
+  layer(jersey, (dx, y, x) => {
+    if (oval(dx, y, 0, 38, 9.8, 8.6) || Math.abs(dx) > Math.min(16, arm(y)) - 2.6) return trim;
+    const t = dx / 14 + dith(x, y); return t > .62 ? darker(jer, .22) : t < -.6 ? lighter(jer, .14) : jer;
+  }, jLine);
+  layer((dx, y) => Math.abs(dx) < 6 && y > 30 && y < 42, (dx, y) => y < 40 ? s2 : s1, null);
+  for (let y = 37; y < 40; y++) both(y, 17, 17, sLine);
+  const num = String(a.number || '').slice(0, 2), nx = num.length > 1 ? 18 : 21;
+  [...num].forEach((d, k) => [...DIGITS[d]].forEach((bit, i) => { if (+bit) put(nx + k * 7 + i % 5, 50 + (i / 5 | 0), trim); }));
+
+  /* hair behind the head */
+  const strand = (dx, y, x) => { const k = (x + (y / 5 | 0)) % 4; return k === 0 ? h1 : k === 2 && dx < 3 ? hHi : hair; };
+  const coil = (dx, y, x) => { const k = (x * 3 + y * 5 + ((x >> 1) ^ (y >> 1)) * 3) % 7; return k < 2 ? h1 : k === 3 && dx < 5 ? hHi : hair; };
+  const style = a.hair;
+  if (style === 'afro') layer((dx, y) => oval(dx, y, 0, 16, 17.5 + (y % 4 < 2 ? .5 : -.3), 15.5), coil, hLine);
+
+  /* ears and head */
+  for (const s of [-1, 1]) {
+    layer((dx, y) => oval(dx, y, s * (hw + .6), 24, 2.9, 4), () => s < 0 ? skin : s1, sLine);
+  }
+  layer((dx, y) => head(dx, y), skinTone, sLine);
+
+  /* beard */
+  const lip = (dx, y) => Math.abs(dx) < 6 && y >= 29 && y <= 30;
+  const jaw = (dx, y) => head(dx, y) && (y > 24 && Math.abs(dx) > halfHead(y) - 2.6 || y > 34 - Math.max(0, Math.abs(dx) - 5) * 1.3);
+  if (a.beard === 'stubble') layer((dx, y) => jaw(dx, y) || lip(dx, y), (dx, y, x) => mix(skinTone(dx, y, x), h1, (x + y) & 1 ? .42 : .24));
+  if (a.beard === 'moustache' || a.beard === 'goatee') layer(lip, (dx, y, x) => (x + y) % 3 ? h1 : hair);
+  if (a.beard === 'goatee') layer((dx, y) => head(dx, y) && (Math.abs(dx) < 5 && y > 34 || Math.abs(dx) > 5 && Math.abs(dx) < 7 && y > 29 && y < 37), (dx, y, x) => (x + y) % 3 ? h1 : hair);
+  if (a.beard === 'full') layer((dx, y) => jaw(dx, y) || lip(dx, y) || head(dx, y) && Math.abs(dx) > 5 && y > 29, (dx, y, x) => (x * 2 + y) % 5 === 0 ? hair : h1);
+
+  layer((dx, y) => head(dx, y), () => null, sLine);         // keep the jaw outline on top of any beard
+
+  /* face */
+  const brow = darker(hair, .35);
+  both(18, 15, 19, brow); both(19, 14, 17, brow);
+  if (a.mouth === 'focused') { both(19, 18, 20, brow); both(18, 15, 16, skin); }
+  both(21, 15, 19, sLine);
+  both(22, 15, 19, '#f7f3ea'); both(23, 15, 19, '#f7f3ea'); both(24, 16, 18, s1);
+  both(22, 16, 18, a.eyes); both(23, 16, 18, a.eyes); both(24, 17, 17, darker(a.eyes, .3)); both(22, 17, 17, '#120c0c'); both(23, 17, 17, '#120c0c');
+  put(16, 22, '#ffffff'); put(29, 22, '#ffffff');
+  row(23, 25, 25, s1); row(24, 25, 25, s1); row(25, 25, 25, s1); row(24, 23, 23, hi); row(25, 23, 23, hi); row(26, 22, 24, hi);
+  row(26, 26, 26, s1); row(27, 21, 26, s1); row(27, 22, 23, skin); both(27, 20, 20, s2); row(28, 21, 26, s2); both(28, 21, 22, sLine);
+  if (a.beard === 'none' || a.beard === 'moustache') {      // chin: crease under the lip, light on the chin
+    row(35, 22, 25, hi);
+  }
+  const lips = mix(darker(skin, .3), '#b0343c', .35), white = '#fbf7ee';
+  if (a.mouth === 'smile') { both(30, 18, 18, sLine); row(31, 19, 28, sLine); row(32, 20, 27, white); row(33, 21, 26, lips); both(32, 19, 19, sLine); }
+  if (a.mouth === 'grin') { row(30, 18, 29, sLine); row(31, 19, 28, white); row(32, 19, 28, white); row(33, 21, 26, white); both(31, 18, 18, sLine); both(32, 18, 18, sLine); both(33, 19, 20, sLine); row(34, 21, 26, lips); }
+  if (a.mouth === 'calm') { row(31, 21, 26, lips); row(32, 19, 28, sLine); row(33, 21, 26, lips); }
+  if (a.mouth === 'smirk') { row(32, 20, 26, sLine); row(31, 27, 28, sLine); put(29, 30, sLine); row(33, 21, 25, lips); }
+  if (a.mouth === 'focused') { row(31, 20, 27, sLine); both(32, 19, 19, sLine); row(32, 21, 26, lips); }
+
+  /* hair in front */
+  const line = (mid, side) => dx => { const d = Math.abs(dx); return d < side ? mid : mid + (d - side) * 4; };
+  const cap = (n, edge, tex, max = 23) => layer((dx, y) => head(dx, y, n) && y < Math.min(max, edge(dx)), tex, hLine);
+  const fade = () => layer((dx, y) => head(dx, y, .6) && Math.abs(dx) > 7.5 && y > 10 && y < 22 && y < line(14, 7.5)(dx) + 3,
+    (dx, y, x) => mix(skinTone(dx, y, x), h1, y < 16 ? .75 : y < 19 ? .5 : .28));
+  if (style === 'buzz') layer((dx, y) => head(dx, y, .4) && y < Math.min(21, line(14, 7.5)(dx)), (dx, y, x) => y < 10 && !head(dx, y, -1) ? hLine : mix(skin, h1, (x + y) & 1 ? .82 : .66));
+  if (style === 'short') { fade(); cap(1.6, line(14, 7), strand, 17); }
+  if (style === 'swept') { fade(); layer((dx, y) => (head(dx, y, 2) && y < Math.max(13 - dx * .2, line(12, 8)(dx)) && y < 18) || oval(dx, y, 3, 8.5, 9.5, 4.6), (dx, y, x) => { const k = (x + y * 2) % 6; return k === 0 ? h1 : k === 3 ? hHi : hair; }, hLine); }
+  if (style === 'curls') { fade(); layer((dx, y) => [[-9, 12], [-6, 8], [-1.5, 6], [3.5, 6.5], [7.5, 9], [10, 13], [-4, 11.5], [1, 11], [5.5, 12]].some(c => oval(dx, y, c[0], c[1], 3.9, 3.9)), coil, hLine); }
+  if (style === 'afro') layer((dx, y) => head(dx, y, 1.5) && y < Math.min(21, line(13.5, 7)(dx)), coil, null);
+  if (style === 'flat top') { fade(); layer((dx, y) => Math.abs(dx) < 11.6 - (y > 11 ? .8 : 0) && y > 4 && Math.abs(dx) < 9.6 + (y - 4) && y < Math.min(17, line(14, 8)(dx)), coil, hLine); }
+  if (style === 'cornrows') cap(1, line(14, 7.5), (dx, y, x) => { const k = Math.abs(Math.round(dx * (1 + (y - 8) * -.02) * 2)) % 8; return k < 2 ? mix(skin, hLine, .45) : (y + (x & 1)) % 3 ? hair : hHi; }, 22);
+  if (style === 'side part') {
+    fade();
+    layer((dx, y) => head(dx, y, 2.4) && y < 18 && y < (dx < -5 ? line(14, 8)(dx) : Math.max(11 + (dx + 5) * .28, line(13, 8)(dx))),
+      (dx, y, x) => { if (Math.abs(dx + 5 - (y - 9) * .3) < .6) return hLine; const k = (x + y * 3) % 7; return k === 0 ? h1 : k === 3 && dx < 6 ? hHi : hair; }, hLine);
+  }
+  if (style === 'spiky') {
+    fade();
+    layer((dx, y) => { const u = ((dx + 12.5) % 5) - 2, d = Math.abs(dx); return d < 11.5 && y > 4 + d * d * .035 + Math.abs(u) * 2 && y < 13 + (2 - Math.abs(u)) * .9 && y < 18; }, strand, hLine);
+  }
+  if (style === 'mohawk') {
+    layer((dx, y) => head(dx, y, .4) && y < Math.min(20, line(14, 7.5)(dx)), (dx, y, x) => mix(skin, h1, (x + y) & 1 ? .6 : .42));
+    layer((dx, y) => Math.abs(dx) < 4.6 - Math.max(0, 5 - y) * .8 && y > 1 && y < 14, coil, hLine);
+  }
+  if (style === 'bald') { row(12, 17, 20, hi); row(13, 16, 18, hi); row(11, 19, 21, hi); }
+
+  /* extras */
+  if (a.extra === 'headband') layer((dx, y) => head(dx, y, 1.8) && y > 11 && y < 17, (dx, y) => dx > 7 ? darker(trim, .2) : trim, darker(trim, .72));
+  if (a.extra === 'glasses') { const f = '#1b1d22';
+    both(20, 13, 20, f); both(25, 14, 20, f); for (let y = 20; y < 26; y++) { both(y, 13, 13, f); both(y, 21, 21, f); }
+    row(21, 22, 25, f); both(21, 12, 12, f); }
+  return cv;
+}
+
+/* ---------- Court floor: vector patterns, 1 unit = 1 cm ---------- */
+const COURT = {floor:'solid', floorColor:'#1d5c66', paint:'solid', paintColor:'#b8431b', lines:'#f3efe4'};
+const PATTERNS = ['solid','planks','parquet','tiles','diamonds'];
+const PRESETS = {
+  'Street':COURT,
+  'Hardwood':{floor:'planks', floorColor:'#dcae6e', paint:'solid', paintColor:'#17254d', lines:'#ffffff'},
+  'Retro parquet':{floor:'parquet', floorColor:'#cf9650', paint:'solid', paintColor:'#1f7a45', lines:'#ffffff'},
+  'All wood':{floor:'parquet', floorColor:'#dcae6e', paint:'planks', paintColor:'#a4612c', lines:'#ffffff'},
+  'Retro tiles':{floor:'tiles', floorColor:'#e2bd84', paint:'tiles', paintColor:'#c8202f', lines:'#ffffff'},
+  'Diamonds':{floor:'diamonds', floorColor:'#12868c', paint:'solid', paintColor:'#5b2d8e', lines:'#f2b91d'}
+};
+const COURT_COLORS = {
+  floorColor:['#e2bd84','#cf9650','#a4612c','#6b3f22','#1d5c66','#12868c','#1f4fa8','#17254d','#1f7a45','#b8431b','#8d959b','#2a2d33'],
+  paintColor:['#b8431b','#c8202f','#7a1730','#e8641b','#f2b91d','#1f7a45','#12868c','#1f4fa8','#17254d','#5b2d8e','#a4612c','#1c1c20'],
+  lines:['#ffffff','#f3efe4','#f2b91d','#1c1c20']
+};
+const fullCourt = saved => {
+  const c = {...COURT, ...saved};
+  for (const k of ['floor','paint']) if (!PATTERNS.includes(c[k])) c[k] = COURT[k];
+  for (const k of ['floorColor','paintColor','lines']) if (!/^#[0-9a-f]{6}$/i.test(c[k])) c[k] = COURT[k];
+  return c;
+};
+
+let patternCount = 0;
+// Returns [definition, fill value] for one surface.
+function surface(type, color){
+  if (type === 'solid') return ['', color];
+  const id = 'pat' + (++patternCount), r = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+  const shades = [color, darker(color, .1), lighter(color, .12), darker(color, .05), lighter(color, .06)], seam = darker(color, .34);
+  let size = [200, 200], turn = '', art = '';
+  if (type === 'planks') {                       // long boards with staggered ends
+    size = [240, 480];
+    for (let i = 0; i < 8; i++) {
+      const cut = i * 180 % 480;
+      art += r(i * 30, 0, 30, 480, shades[i * 2 % 5]) + r(i * 30, cut, 30, 240, shades[(i * 3 + 1) % 5])
+           + r(i * 30, 0, 2, 480, seam) + r(i * 30, cut, 30, 3, seam) + r(i * 30, (cut + 240) % 480, 30, 3, seam);
+      if (cut > 240) art += r(i * 30, 0, 30, cut - 240, shades[(i * 3 + 1) % 5]) + r(i * 30, 0, 2, 480, seam) + r(i * 30, (cut + 240) % 480, 30, 3, seam);
+    }
+  }
+  if (type === 'parquet') for (const [x, y, flat] of [[0, 0, 1], [100, 0, 0], [0, 100, 0], [100, 100, 1]]) {
+    for (let i = 0; i < 5; i++) {                // blocks of five strips, turned every other block
+      const c = shades[(i * 2 + (flat ? 0 : 1) + (y ? 2 : 0)) % 5];
+      art += flat ? r(x, y + i * 20, 100, 20, c) + r(x, y + i * 20, 100, 1.5, seam) : r(x + i * 20, y, 20, 100, c) + r(x + i * 20, y, 1.5, 100, seam);
+    }
+    art += r(x, y, 100, 3, seam) + r(x, y, 3, 100, seam);
+  }
+  if (type === 'tiles' || type === 'diamonds') {
+    const c2 = darker(color, .2);
+    art = r(0, 0, 200, 200, color) + r(100, 0, 100, 100, c2) + r(0, 100, 100, 100, c2);
+    if (type === 'diamonds') turn = ' rotate(45) scale(.7071)';
+  }
+  // shifted so the pattern is centred on the basket (x = 750)
+  return [`<pattern id="${id}" width="${size[0]}" height="${size[1]}" patternUnits="userSpaceOnUse" patternTransform="translate(750 0)${turn}">${art}</pattern>`, `url(#${id})`];
+}
+function courtArt(look){
+  const c = fullCourt(look), [d1, floor] = surface(c.floor, c.floorColor), [d2, paint] = surface(c.paint, c.paintColor);
+  return `<defs>${d1}${d2}</defs><rect y="-200" width="1500" height="1110" fill="${floor}"/>
+      <rect x="505" y="320" width="490" height="580" fill="${paint}"/>
+      <g class="lines" stroke="${c.lines}">
+        <path d="M4 -200V900H1496V-200"/>
+        <rect x="505" y="320" width="490" height="580"/>
+        <path d="M570 320a180 180 0 0 1 360 0"/>
+        <path d="M570 320a180 180 0 0 0 360 0" stroke-dasharray="32 28"/>
+        <path d="M90 900V601A675 675 0 0 1 1410 601V900"/>
+        <path d="M625 780V742.5a125 125 0 0 1 250 0V780"/>
+        <path d="M660 780H840" stroke-width="12"/>
+        <circle cx="750" cy="742.5" r="22.5"/>
+      </g>`;
+}
+const svgBox = (view, inner) => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', view); s.setAttribute('aria-hidden', 'true'); s.innerHTML = inner;
+  return s;
+};
+const drawCourt = c => svgBox('0 0 1500 910', courtArt(c));
+const drawSwatch = (type, color) => { const [d, fill] = surface(type, color); return svgBox('0 0 500 300', `<defs>${d}</defs><rect width="500" height="300" fill="${fill}"/>`); };
+
+let db = {players:[], sessions:[]};
+let current = null, game = GAMES[0].id, type = '2p', spot = 0;
+let page = 'home', statsType = null, openDays = null, adding = false;
+let drafts = {};                       // unfinished round per player and shot type, kept in the browser only
+
+const draftKey = () => type === '2p' ? current : current + ':' + type;
+const draft = () => drafts[draftKey()] || (drafts[draftKey()] = blank());
+const keepDrafts = () => { try { localStorage.setItem('bball-drafts', JSON.stringify(drafts)); } catch (e) {} };
+const say = t => { $('msg').textContent = t || ''; $('msg').hidden = !t; };
+
+// Apply a change only if it was really stored.
+async function commit(next){
+  try { await store.save(next); db = next; say(); return true; }
+  catch (e) { say('Could not save. Nothing was changed, please try again.'); return false; }
+}
+
+// In-page question (the browser's own confirm() is blocked in some previews and app views).
+function ask(text, yes){
+  $('askText').textContent = text; $('askYes').textContent = yes;
+  return new Promise(done => {
+    let ok = false;
+    $('askYes').onclick = () => { ok = true; $('ask').close(); };
+    $('askNo').onclick = () => $('ask').close();
+    $('ask').onclose = () => done(ok);
+    $('ask').showModal();
+  });
+}
+
+/* ---------- Build the fixed parts once ---------- */
+const R = 82, LEN = 2 * Math.PI * R;
+const spotMarkup = t => TYPES[t].spots.map(s => `
+  <g class="spot" transform="translate(${s.x} ${s.y})">
+    <circle class="halo2" r="107"/><circle class="halo" r="99"/><circle class="disc" r="90"/><circle class="track" r="${R}"/>
+    <circle class="bar" r="${R}" transform="rotate(-90)"/><text></text>
+  </g>`).join('');
+function fillSpot(g, text, share){       // share: 0 to 1 of the ring
+  g.querySelector('text').textContent = text;
+  const bar = g.querySelector('.bar');
+  bar.setAttribute('stroke-dasharray', `${LEN * share} ${LEN * 2}`);
+  bar.style.display = share ? '' : 'none';
+}
+let spotEls = [];
+function buildSpots(){
+  $('court').setAttribute('viewBox', TYPES[type].view);
+  $('spots').innerHTML = spotMarkup(type);
+  spotEls = [...$('spots').children];
+  spotEls.forEach((g, i) => {
+    g.setAttribute('role', 'button'); g.setAttribute('tabindex', 0);
+    g.onclick = () => { spot = i; render(); };
+    g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); g.onclick(); } };
+  });
+}
+for (let n = 0; n <= SHOTS + 1; n++) {       // 0 to 10, then a key that empties the spot
+  const empty = n > SHOTS, b = el('button', empty ? '–' : n);
+  if (empty) b.setAttribute('aria-label', 'Clear this spot');
+  b.onclick = () => {
+    const d = draft();
+    d[spot] = empty ? null : n;
+    // move on to the next empty spot, if there is one
+    if (!empty) for (let k = 1; k < d.length; k++) {
+      const j = (spot + k) % d.length;
+      if (d[j] === null) { spot = j; break; }
+    }
+    keepDrafts(); render();
+  };
+  $('pad').append(b);
+}
+for (const k in TYPES) {
+  const b = el('button', TYPES[k].name); b.dataset.t = k;
+  b.onclick = () => { type = k; spot = Math.max(0, draft().indexOf(null)); buildSpots(); render(); };
+  $('types').append(b);
+}
+
+/* ---------- Render ---------- */
+function render(){
+  const player = db.players.find(p => p.id === current);
+
+  $('games').replaceChildren(...GAMES.map(g => {
+    const b = el('button', g.name, g.id === game ? 'on' : '');
+    b.setAttribute('aria-pressed', g.id === game);
+    b.onclick = () => { game = g.id; render(); };
+    return b;
+  }));
+
+  const add = el('button', '+ Add'); add.setAttribute('aria-expanded', adding);
+  add.onclick = () => { adding = !adding; render(); if (adding) $('name').focus(); };
+  $('addForm').hidden = !adding && db.players.length > 0;
+  $('players').replaceChildren(...(db.players.length ? [...db.players.map(p => {
+    const b = el('button', null, p.id === current ? 'on' : '');
+    b.append(drawAvatar(p.avatar), el('span', p.name));
+    b.setAttribute('aria-pressed', p.id === current);
+    b.onclick = () => select(p.id);
+    return b;
+  }), add] : [el('p', 'Add your first player to start.', 'soft')]));
+
+  $('tools').hidden = !player;
+  GAMES.forEach(g => $(g.id).hidden = !player || g.id !== game);
+  if (!player) page = 'home';
+  $('home').hidden = page !== 'home';
+  $('stats').hidden = page !== 'stats';
+  if (!player) return;
+  $('delPlayer').setAttribute('aria-label', 'Remove ' + player.name);
+  if (page === 'stats') renderStats(player);
+  else if (game === 'shooting') renderShooting(player);
+}
+
+const roundsOf = id => db.sessions.filter(s => s.player === id && s.game === 'shooting').sort((a, b) => b.at - a.at);
+const shotsIn = rounds => rounds.reduce((t, r) => t + r.made.length * SHOTS, 0);
+const madeIn = rounds => rounds.reduce((t, r) => t + sum(r.made), 0);
+const ofType = (rounds, t) => rounds.filter(r => typeOf(r) === t);
+const summary = rounds => Object.keys(TYPES).map(t => [t, ofType(rounds, t)]).filter(x => x[1].length)
+  .map(([t, r]) => `${TYPES[t].name} ${madeIn(r)}/${shotsIn(r)} (${pct(madeIn(r), shotsIn(r))})`);
+const dayOf = r => new Date(r.at).toDateString();
+
+function renderShooting(player){
+  const d = draft(), spots = TYPES[type].spots, left = d.filter(n => n === null).length;
+  [...$('types').children].forEach(b => { const on = b.dataset.t === type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  spotEls.forEach((g, i) => {
+    const n = d[i];
+    g.classList.toggle('sel', i === spot);
+    g.setAttribute('aria-pressed', i === spot);
+    g.setAttribute('aria-label', `${spots[i].name}, ${n === null ? 'not entered' : n + ' of ' + SHOTS}`);
+    fillSpot(g, n === null ? '–' : n, (n || 0) / SHOTS);
+  });
+  $('spotName').textContent = spots[spot].name;
+  [...$('pad').children].forEach((b, n) => {
+    b.classList.toggle('on', d[spot] === n);
+    if (n <= SHOTS) b.setAttribute('aria-pressed', d[spot] === n); else b.disabled = d[spot] === null;
+  });
+  const shots = (d.length - left) * SHOTS;
+  $('total').textContent = sum(d) + '/' + shots;
+  $('totalPct').textContent = shots ? pct(sum(d), shots) : '';
+  $('save').disabled = left > 0;
+  $('save').textContent = left ? `${left} spot${left > 1 ? 's' : ''} left` : `Save ${TYPES[type].name} round`;
+  const today = summary(roundsOf(current).filter(r => dayOf(r) === new Date().toDateString()));
+  $('today').textContent = 'Today: ' + (today.join(', ') || 'no rounds saved yet');
+}
+
+/* ---------- Stats page: a session is everything one player saved on one day ---------- */
+function renderStats(player){
+  const rounds = roundsOf(player.id);
+  $('statsAv').replaceChildren(drawAvatar(player.avatar));
+  $('statsName').textContent = player.name;
+  $('noStats').hidden = rounds.length > 0;
+  $('statsBody').hidden = !rounds.length;
+  if (!rounds.length) return;
+
+  if (!statsType || !ofType(rounds, statsType).length) statsType = typeOf(rounds[0]);
+  $('tiles').replaceChildren(...Object.keys(TYPES).map(t => {
+    const r = ofType(rounds, t), b = el('button', null, t === statsType ? 'on' : '');
+    b.append(el('span', TYPES[t].name), el('b', pct(madeIn(r), shotsIn(r))), el('span', r.length ? madeIn(r) + '/' + shotsIn(r) : 'no rounds'));
+    b.disabled = !r.length; b.setAttribute('aria-pressed', t === statsType);
+    b.onclick = () => { statsType = t; render(); $('tiles').querySelector('.on').focus(); };
+    return b;
+  }));
+  const shown = ofType(rounds, statsType), spots = TYPES[statsType].spots;
+  const spotMade = (list, i) => list.reduce((t, r) => t + r.made[i], 0);
+  const svg = svgBox(TYPES[statsType].view, courtArt(db.court) + spotMarkup(statsType));
+  svg.removeAttribute('aria-hidden'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', spots.map((s, i) => `${s.name} ${pct(spotMade(shown, i), shown.length * SHOTS)}`).join(', '));
+  [...svg.querySelectorAll('.spot')].forEach((g, i) => {
+    const share = spotMade(shown, i) / (shown.length * SHOTS);
+    fillSpot(g, Math.round(share * 100) + '%', share);
+  });
+  $('statsCourt').replaceChildren(svg);
+
+  const days = [...new Set(rounds.map(dayOf))];
+  if (!openDays) openDays = new Set([days[0]]);
+  $('days').replaceChildren(...days.map(day => {
+    const list = rounds.filter(r => dayOf(r) === day), box = el('details'), head = el('summary');
+    box.open = openDays.has(day);
+    box.ontoggle = () => box.open ? openDays.add(day) : openDays.delete(day);
+    head.append(el('b', new Date(list[0].at).toLocaleDateString([], {weekday:'short', day:'numeric', month:'short', year:'numeric'})),
+      ...summary(list).map(s => el('span', s)));
+    box.append(head);
+    for (const t in TYPES) if (ofType(list, t).length) box.append(el('h3', TYPES[t].name), roundTable(ofType(list, t), t));
+    return box;
+  }));
+}
+
+function roundTable(list, t){
+  const table = el('table'), thead = el('thead'), body = el('tbody'), wrap = el('div', null, 'scroll'), n = TYPES[t].spots.length;
+  const line = (cells, tag, cls) => { const tr = el('tr', null, cls); cells.forEach(c => tr.append(el(tag, c))); return tr; };
+  // a free throw round has one spot, so its column would only repeat the total
+  const spotCells = f => n > 1 ? TYPES[t].spots.map((s, i) => f(i, s)) : [];
+  thead.append(line(['Time', ...spotCells((i, s) => s.short), 'Total', '%', ''], 'th'));
+  list.forEach(r => {
+    const time = new Date(r.at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false});
+    const tr = line([time, ...spotCells(i => r.made[i]), sum(r.made), pct(sum(r.made), n * SHOTS)], 'td');
+    const td = el('td'), b = el('button', '×', 'link');
+    b.setAttribute('aria-label', `Delete the ${TYPES[t].name} round from ${time}`);
+    b.onclick = async () => {
+      if (!await ask(`Delete the ${TYPES[t].name} round from ${time} (${sum(r.made)}/${n * SHOTS})?`, 'Delete round')) return;
+      await commit({...db, sessions: db.sessions.filter(s => s.id !== r.id)});
+      render();
+    };
+    td.append(b); tr.append(td); body.append(tr);
+  });
+  if (list.length > 1) body.append(line(['All', ...spotCells(i => pct(list.reduce((a, r) => a + r.made[i], 0), list.length * SHOTS)),
+    madeIn(list), pct(madeIn(list), shotsIn(list)), ''], 'td', 'avg'));
+  table.append(thead, body); wrap.append(table);
+  return wrap;
+}
+
+/* The phone's back button returns from the stats page. */
+function openStats(){
+  page = 'stats'; statsType = null; openDays = null; say();
+  try { history.pushState({page, player:current}, ''); } catch (e) {}
+  render(); scrollTo(0, 0);
+}
+function readHistory(){
+  const s = history.state;
+  page = s && s.page === 'stats' && db.players.some(p => p.id === s.player) ? 'stats' : 'home';
+  if (page === 'stats') { current = s.player; openDays = null; }
+}
+onpopstate = () => { readHistory(); if (current) spot = Math.max(0, draft().indexOf(null)); render(); scrollTo(0, 0); };
+$('openStats').onclick = openStats;
+$('back').onclick = () => { if (history.state && history.state.page === 'stats') history.back(); else { page = 'home'; render(); } };
+
+/* ---------- Actions ---------- */
+function select(id){
+  current = id;
+  spot = Math.max(0, id ? draft().indexOf(null) : 0);
+  say(); render(); revealPlayer();
+}
+
+/* Drag the player row with a mouse; touch screens scroll it by themselves. */
+{
+  const strip = $('players');
+  let from = null, dragged = false;
+  strip.addEventListener('pointerdown', e => {
+    dragged = false;
+    if (e.pointerType === 'mouse' && e.button === 0) from = {x:e.clientX, left:strip.scrollLeft};
+  });
+  addEventListener('pointermove', e => {
+    if (!from) return;
+    if (!(e.buttons & 1)) { from = null; return; }
+    if (Math.abs(e.clientX - from.x) > 5) dragged = true;
+    if (dragged) strip.scrollLeft = from.left + from.x - e.clientX;
+  });
+  addEventListener('pointerup', () => { from = null; });
+  // letting go after a drag must not select the player under the mouse
+  strip.addEventListener('click', e => { if (dragged && e.detail) { e.stopPropagation(); e.preventDefault(); } dragged = false; }, true);
+  strip.addEventListener('wheel', e => {
+    if (strip.scrollWidth <= strip.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    const before = strip.scrollLeft; strip.scrollLeft += e.deltaY;
+    if (strip.scrollLeft !== before) e.preventDefault();
+  }, {passive:false});
+}
+// Bring the selected player fully into view without moving the page.
+function revealPlayer(){
+  const strip = $('players'), b = strip.querySelector('.on');
+  if (!b) return;
+  const s = strip.getBoundingClientRect(), r = b.getBoundingClientRect();
+  if (r.left < s.left + 4) strip.scrollLeft -= s.left + 4 - r.left;
+  else if (r.right > s.right - 4) strip.scrollLeft += r.right - s.right + 4;
+}
+
+$('addForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  if (!name) return say('Type a name first.');
+  if (db.players.some(p => p.name.toLowerCase() === name.toLowerCase())) return say(name + ' is already on the list.');
+  const p = {id:newId(), name, avatar:{...AVATAR}};
+  if (await commit({...db, players:[...db.players, p]})) { $('name').value = ''; adding = false; select(p.id); openEditor(p); }
+};
+
+$('delPlayer').onclick = async () => {
+  const p = db.players.find(p => p.id === current);
+  if (!await ask(`Remove ${p.name} and all their saved rounds?`, 'Remove player')) return;
+  if (await commit({...db, players: db.players.filter(x => x.id !== p.id), sessions: db.sessions.filter(s => s.player !== p.id)})) {
+    for (const k in drafts) if (k.split(':')[0] === p.id) delete drafts[k];
+    keepDrafts();
+    select(db.players.length ? db.players[0].id : null);
+  }
+};
+
+$('save').onclick = async () => {
+  $('save').disabled = true;           // no double saves while the ESP32 answers
+  const player = current, key = draftKey();
+  const round = {id:newId(), player, game:'shooting', type, at:Date.now(), made:[...draft()]};
+  if (await commit({...db, sessions:[...db.sessions, round]})) {
+    delete drafts[key]; keepDrafts();
+    if (draftKey() === key) spot = 0;
+  }
+  render();
+};
+
+/* ---------- Avatar editor ---------- */
+const TABS = {
+  Face:[['shape','Face shape'], ['skin','Skin'], ['eyes','Eye color'], ['mouth','Expression'], ['beard','Facial hair']],
+  Hair:[['hair','Hairstyle'], ['hairColor','Hair color'], ['extra','Accessory']],
+  Jersey:[['number','Number'], ['jersey','Jersey color'], ['trim','Trim and number color']]
+};
+let look = null, editing = null, tab = 'Face';
+
+function openEditor(p){
+  editing = p.id; look = fullLook(p.avatar); tab = 'Face';
+  $('edName').textContent = p.name;
+  renderEditor(); $('editor').showModal(); $('opts').scrollTop = 0;
+}
+const showPreview = () => $('preview').replaceChildren(drawAvatar(look));
+
+// Ready-made colors plus a picker for any color. Used by both editors.
+function colorPicks(box, title, colors, state, key, pick, preview, redraw){
+  colors.forEach((c, n) => {
+    const b = el('button', null, 'sw' + (state[key] === c ? ' on' : ''));
+    b.style.background = c; b.dataset.k = key + c;
+    b.setAttribute('aria-label', `${title} ${n + 1}`); b.setAttribute('aria-pressed', state[key] === c);
+    b.onclick = () => pick(c); box.append(b);
+  });
+  const i = el('input'); i.type = 'color'; i.value = state[key]; i.title = 'Any color';
+  i.setAttribute('aria-label', title + ', any color');
+  i.oninput = () => { state[key] = i.value; preview(); };
+  i.onchange = () => { state[key] = i.value; redraw(); };
+  box.append(i);
+}
+
+function renderEditor(){
+  showPreview();
+  $('tabs').replaceChildren(...Object.keys(TABS).map(t => {
+    const b = el('button', t, t === tab ? 'on' : '');
+    b.setAttribute('aria-pressed', t === tab);
+    b.onclick = () => { tab = t; renderEditor(); $('opts').scrollTop = 0; refocus($('tabs'), t); };
+    return b;
+  }));
+  $('opts').replaceChildren(...TABS[tab].map(([key, title]) => {
+    const f = el('fieldset'), box = el('div', null, 'picks');
+    f.append(el('legend', title), box);
+    const pick = v => { look[key] = v; renderEditor(); refocus($('opts'), key + v); };
+    if (key === 'number') {
+      const i = el('input'); i.id = 'num'; i.value = look.number; i.maxLength = 2; i.inputMode = 'numeric';
+      i.setAttribute('aria-label', 'Jersey number, 0 to 99');
+      i.oninput = () => { i.value = i.value.replace(/[^0-9]/g, ''); look.number = i.value; showPreview(); };
+      box.append(i);
+    }
+    (LOOKS[key] || []).forEach(v => {
+      const b = el('button', null, 'look' + (look[key] === v ? ' on' : ''));
+      b.append(drawAvatar({...look, [key]:v}), el('span', v));
+      b.dataset.k = key + v; b.setAttribute('aria-pressed', look[key] === v);
+      b.onclick = () => pick(v); box.append(b);
+    });
+    if (COLORS[key]) colorPicks(box, title, COLORS[key], look, key, pick, showPreview, renderEditor);
+    if (key === 'trim' && trimFor(look) !== look.trim)
+      f.append(el('p', 'This is too close to the jersey color to read, so a clearer color is shown.', 'soft'));
+    return f;
+  }));
+}
+// The options are rebuilt after each pick; put keyboard focus back where it was.
+function refocus(box, key){
+  const b = [...box.querySelectorAll('button')].find(b => (b.dataset.k || b.textContent) === key);
+  if (b) b.focus({preventScroll:true});
+}
+
+/* ---------- Court editor ---------- */
+let court = null;
+const showCourt = () => $('courtPreview').replaceChildren(drawCourt(court));
+function renderCourtEditor(){
+  showCourt();
+  const group = title => { const f = el('fieldset'), box = el('div', null, 'picks'); f.append(el('legend', title), box); return [f, box]; };
+  const choice = (box, k, name, art, on, set) => {
+    const b = el('button', null, 'look court-pick' + (on ? ' on' : ''));
+    b.append(art, el('span', name)); b.dataset.k = k; b.setAttribute('aria-pressed', on);
+    b.onclick = () => { set(); renderCourtEditor(); refocus($('courtOpts'), k); };
+    box.append(b);
+  };
+  const out = [];
+  const [ready, readyBox] = group('Ready-made courts'); out.push(ready);
+  for (const name in PRESETS) {
+    const p = PRESETS[name];
+    choice(readyBox, 'preset' + name, name, drawCourt(p), Object.keys(COURT).every(k => p[k] === court[k]), () => { court = {...p}; });
+  }
+  const colors = (key, title) => {
+    const [f, box] = group(title); out.push(f);
+    colorPicks(box, title, COURT_COLORS[key], court, key, v => { court[key] = v; renderCourtEditor(); refocus($('courtOpts'), key + v); }, showCourt, renderCourtEditor);
+  };
+  for (const [key, title] of [['floor', 'Outside the paint'], ['paint', 'Paint']]) {
+    const [f, box] = group(title + ': pattern'); out.push(f);
+    PATTERNS.forEach(v => choice(box, key + v, v[0].toUpperCase() + v.slice(1), drawSwatch(v, court[key + 'Color']), court[key] === v, () => { court[key] = v; }));
+    colors(key + 'Color', title + ': color');
+  }
+  colors('lines', 'Lines');
+  $('courtOpts').replaceChildren(...out);
+}
+$('editCourt').onclick = () => { court = fullCourt(db.court); renderCourtEditor(); $('courtEditor').showModal(); $('courtOpts').scrollTop = 0; };
+$('ceCancel').onclick = () => $('courtEditor').close();
+$('ceSave').onclick = async () => {
+  await commit({...db, court:{...court}});
+  $('courtEditor').close(); renderFloor();
+};
+const renderFloor = () => { $('floor').innerHTML = courtArt(db.court); };
+
+$('editAv').onclick = () => openEditor(db.players.find(p => p.id === current));
+$('edCancel').onclick = () => $('editor').close();
+$('random').onclick = () => {
+  const any = a => a[Math.random() * a.length | 0];
+  for (const k in LOOKS) look[k] = any(LOOKS[k]);
+  for (const k in COLORS) look[k] = any(COLORS[k]);
+  renderEditor();                      // the number stays as it is
+};
+$('edSave').onclick = async () => {
+  await commit({...db, players: db.players.map(p => p.id === editing ? {...p, avatar:{...look}} : p)});
+  $('editor').close(); render();
+};
+
+(async () => {
+  // Opened as a local file, Chrome can report empty storage if it is read while the page is still loading.
+  if (document.readyState !== 'complete') await new Promise(r => addEventListener('load', r));
+  await new Promise(r => setTimeout(r, 50));
+  try { drafts = JSON.parse(localStorage.getItem('bball-drafts')) || {}; } catch (e) {}
+  try { db = (await store.load()) || db; $('add').disabled = $('editCourt').disabled = false; }   // adding before this would overwrite the saved list
+  catch (e) { say('Could not load saved data. Reload the page to try again.'); }
+  if (db.players.length) current = db.players[0].id;
+  readHistory();
+  if (current) spot = Math.max(0, draft().indexOf(null));
+  buildSpots(); renderFloor(); render(); revealPlayer();
+})();
+</script>
+</body>
+</html>

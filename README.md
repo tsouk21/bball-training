@@ -1,1 +1,23 @@
 # bball-training
+
+Basketball training dashboard: one self-contained web page, made for phones and meant to be served by an ESP32.
+
+## Try it
+
+Open `index.html` in a browser. It needs no build step and no internet.
+
+## What it does
+
+- Players with editable pixel-art avatars
+- Shooting game: 2P (5 spots), 3P (5 spots) and free throws, 10 shots per spot
+- Stats page per player, by day and by spot
+- Editable court floor: patterns and colors
+
+## Data
+
+Players, rounds and the court style are stored in the browser's `localStorage` for now.
+To keep them on the ESP32, change `store.load` and `store.save` in `index.html` to call the device.
+
+## Fonts
+
+Jersey 10 and Handjet, both under the SIL Open Font License 1.1. See `FONT-LICENSE.txt`.
