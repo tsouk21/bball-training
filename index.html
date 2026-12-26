@@ -145,6 +145,12 @@ th,td{padding:3px 5px;text-align:right;font-size:1.1667rem;line-height:1.1;borde
 th{font-weight:400;font-size:1.1667rem;line-height:.95;color:var(--soft);white-space:normal;vertical-align:bottom}
 td .link{min-height:30px;min-width:32px;padding:0;text-decoration:none;font-size:1.75rem}
 td:last-child{padding:0;width:32px}
+td:first-child .link{font-size:inherit;text-decoration:underline;min-width:0;text-align:left}
+#moveDay{margin:12px 0}
+.edname{padding:16px 16px 0}
+#edNote{margin-top:8px;overflow-wrap:anywhere}
+#editor{outline:0}
+#moveDay,#edName{display:block;width:100%;min-width:0;min-height:44px;border:1px solid var(--soft);border-radius:8px;padding:0 12px;background:var(--bg);color:inherit;font:inherit}
 th:first-child,td:first-child{text-align:left}
 tr.avg td{font-weight:600;background:var(--bg)}
 #msg{color:var(--accent);font-weight:600}
@@ -155,9 +161,9 @@ tr.avg td{font-weight:600;background:var(--bg)}
 .players span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:12px;padding:0;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:#0009}
-#ask{width:min(380px,calc(100vw - 24px));padding:20px}
+:is(#ask,#move){width:min(380px,calc(100vw - 24px));padding:20px}
 .end{display:flex;justify-content:flex-end;gap:8px}
-#ask .end{margin-top:20px}
+:is(#ask,#move) .end{margin-top:20px}
 .ed[open]{display:flex;flex-direction:column;overflow:hidden}
 .top{display:flex;gap:16px;align-items:center;padding:16px;border-bottom:1px solid var(--line)}
 .top .av{width:144px;height:186px;background:var(--sun);border-radius:8px}
@@ -221,7 +227,7 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
         <button id="add" disabled>Add player</button>
       </form>
       <div class="tools" id="tools" hidden>
-        <button id="openStats">Stats</button><button id="editAv">Edit avatar</button><button class="link" id="delPlayer">Remove</button>
+        <button id="openStats">Stats</button><button id="editAv">Edit</button><button class="link" id="delPlayer">Remove</button>
       </div>
     </section>
 
@@ -303,19 +309,26 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
   <div class="end"><button id="askNo">Cancel</button><button class="primary" id="askYes"></button></div>
 </dialog>
 
+<dialog id="move" aria-labelledby="moveText">
+  <p id="moveText"></p>
+  <input type="date" id="moveDay" aria-label="Date">
+  <div class="end"><button id="moveNo">Cancel</button><button class="primary" id="moveYes">Change date</button></div>
+</dialog>
+
 <dialog id="won" aria-labelledby="wonTitle">
   <h2 id="wonTitle"></h2>
   <div id="wonList"></div>
   <button class="primary save" id="wonOk">Nice!</button>
 </dialog>
 
-<dialog class="ed" id="editor" aria-labelledby="edName">
+<dialog class="ed" id="editor" aria-label="Edit player" tabindex="-1">
+  <div class="edname"><input id="edName" maxlength="24" aria-label="Player name" autocomplete="off"><p id="edNote" role="status" hidden></p></div>
   <div class="top">
     <div id="preview"></div>
-    <div><h2 id="edName"></h2><div class="tabs" id="tabs"></div><button id="random">Surprise me</button></div>
+    <div><div class="tabs" id="tabs"></div><button id="random">Surprise me</button></div>
   </div>
   <div class="opts" id="opts"></div>
-  <div class="end"><button id="edCancel">Cancel</button><button class="primary" id="edSave">Save avatar</button></div>
+  <div class="end"><button id="edCancel">Cancel</button><button class="primary" id="edSave">Save player</button></div>
 </dialog>
 
 <dialog class="ed" id="courtEditor" aria-labelledby="ceName">
@@ -968,13 +981,37 @@ function roundTable(list, t){
       await commit({...db, sessions: db.sessions.filter(s => s.id !== r.id)});
       render();
     };
-    if (!VIEW) td.append(b);
+    if (!VIEW) {
+      td.append(b);
+      const m = el('button', time, 'link');
+      m.setAttribute('aria-label', `Change the date of the ${TYPES[t].name} round from ${time}`);
+      m.onclick = () => moveRound(r, `${TYPES[t].name} round from ${time} (${sum(r.made)}/${shotsOf(r)})`);
+      tr.firstChild.replaceChildren(m);
+    }
     tr.append(td); body.append(tr);
   });
   if (list.length > 1) body.append(line(['All', ...spotCells(i => pct(list.reduce((a, r) => a + r.made[i], 0), list.length * SHOTS)),
     score(list), pct(madeIn(list), shotsIn(list)), ''], 'td', 'avg'));
   table.append(thead, body); wrap.append(table);
   return wrap;
+}
+
+/* Put a round on another day; its time of day stays the same. */
+const isoDay = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+function moveRound(r, label){
+  $('moveText').textContent = 'New date for the ' + label;
+  $('moveDay').max = isoDay(new Date()); $('moveDay').value = isoDay(new Date(r.at));
+  $('moveNo').onclick = () => $('move').close();
+  $('moveYes').onclick = async () => {
+    const v = $('moveDay').value;
+    if (!v || v > $('moveDay').max) { $('moveText').textContent = 'Choose today or an earlier date.'; return; }
+    $('move').close();
+    if (v === isoDay(new Date(r.at))) return;
+    const [y, m, d] = v.split('-').map(Number), at = new Date(r.at); at.setFullYear(y, m - 1, d);
+    const moved = {...r, at:Math.min(+at, Date.now())};
+    if (await commit({...db, sessions: db.sessions.map(s => s.id === r.id ? moved : s)})) { if (openDays) openDays.add(dayOf(moved)); render(); }
+  };
+  $('move').showModal();
 }
 
 /* The phone's back button returns from the stats page. */
@@ -1419,8 +1456,8 @@ let look = null, editing = null, tab = 'Face';
 
 function openEditor(p){
   editing = p.id; look = fullLook(p.avatar); tab = 'Face';
-  $('edName').textContent = p.name;
-  renderEditor(); $('editor').showModal(); $('opts').scrollTop = 0;
+  $('edNote').hidden = true; $('edName').value = p.name;
+  renderEditor(); $('editor').showModal(); $('editor').focus(); $('opts').scrollTop = 0;
 }
 const showPreview = () => $('preview').replaceChildren(drawAvatar(look));
 
@@ -1522,7 +1559,10 @@ $('random').onclick = () => {
   renderEditor();                      // the number stays as it is
 };
 $('edSave').onclick = async () => {
-  await commit({...db, players: db.players.map(p => p.id === editing ? {...p, avatar:{...look}} : p)});
+  const name = $('edName').value.trim(), note = text => { $('edNote').textContent = text; $('edNote').hidden = false; $('edName').focus(); };
+  if (!name) return note('Type a name.');
+  if (db.players.some(p => p.id !== editing && p.name.toLowerCase() === name.toLowerCase())) return note(name + ' is already on the list.');
+  await commit({...db, players: db.players.map(p => p.id === editing ? {...p, name, avatar:{...look}} : p)});
   $('editor').close(); render();
 };
 
